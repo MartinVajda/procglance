@@ -2,7 +2,6 @@
 "% Utilization" = "% 使用率";
 "%@ cores" = "%@コア";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@はmacOSの中核部分です。これがないとMacは停止します。";
-"%@ of %@" = "%@ / %@";
 "%@: the app did not accept the request" = "%@: アプリが要求を受け付けませんでした";
 "Active time" = "アクティブ時間";
 "Administrator mode" = "管理者モード";
@@ -71,7 +70,7 @@
 "Last exit code" = "前回の終了コード";
 "Light" = "ライト";
 "Light, dark or match the system" = "ライト、ダーク、またはシステムに合わせる";
-"Load average" = "平均負荷";
+"Average" = "平均";
 "Logical processors" = "論理プロセッサ数";
 "Login items" = "ログイン項目";
 "Low (4 s)" = "低 (4秒)";
@@ -132,7 +131,8 @@
 "Supported" = "対応";
 "Suspend process" = "プロセスを一時停止";
 "Suspended" = "一時停止中";
-"Swap" = "スワップ";
+"Moved to disk" = "ディスクに退避";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "RAMに収まらず、macOSがディスクに移したメモリ（スワップ）です。読み戻しには時間がかかります。";
 "System" = "システム";
 "System daemon" = "システムデーモン";
 "System disk" = "システムディスク";
@@ -231,3 +231,9 @@
 "The check failed. Try again later." = "確認できませんでした。あとでもう一度お試しください。";
 "You have the latest version" = "最新バージョンです";
 "New version %@" = "新しいバージョン %@";
+"Temperature" = "温度";
+"Fan" = "ファン";
+"Fan %@" = "ファン %@";
+"%@ RPM" = "%@ rpm";
+"CPU temperature in menu bar" = "メニューバーにCPU温度を表示";
+"The hottest sensor of the processor" = "プロセッサで最も高温のセンサー";

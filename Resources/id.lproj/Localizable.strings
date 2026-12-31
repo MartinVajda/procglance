@@ -2,7 +2,6 @@
 "% Utilization" = "% Penggunaan";
 "%@ cores" = "Inti %@";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@ adalah bagian inti macOS. Tanpanya, Mac Anda akan berhenti bekerja.";
-"%@ of %@" = "%@ dari %@";
 "%@: the app did not accept the request" = "%@: app tidak menerima permintaan";
 "Active time" = "Waktu aktif";
 "Administrator mode" = "Mode administrator";
@@ -71,7 +70,7 @@
 "Last exit code" = "Kode terakhir";
 "Light" = "Terang";
 "Light, dark or match the system" = "Terang, gelap, atau sesuai sistem";
-"Load average" = "Beban rata-rata";
+"Average" = "Rata-rata";
 "Logical processors" = "Prosesor logis";
 "Login items" = "Item masuk";
 "Low (4 s)" = "Rendah (4 dtk)";
@@ -132,7 +131,8 @@
 "Supported" = "Didukung";
 "Suspend process" = "Tangguhkan proses";
 "Suspended" = "Ditangguhkan";
-"Swap" = "Swap";
+"Moved to disk" = "Dipindahkan ke disk";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "Memori (swap) yang dipindahkan macOS ke disk karena tidak muat di RAM. Membacanya kembali lebih lambat.";
 "System" = "Sistem";
 "System daemon" = "Daemon sistem";
 "System disk" = "Disk sistem";
@@ -231,3 +231,9 @@
 "The check failed. Try again later." = "Pemeriksaan gagal. Coba lagi nanti.";
 "You have the latest version" = "Anda memiliki versi terbaru";
 "New version %@" = "Versi baru %@";
+"Temperature" = "Suhu";
+"Fan" = "Kipas";
+"Fan %@" = "Kipas %@";
+"%@ RPM" = "%@ RPM";
+"CPU temperature in menu bar" = "Suhu CPU di bar menu";
+"The hottest sensor of the processor" = "Sensor terpanas pada prosesor";

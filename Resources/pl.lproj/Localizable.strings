@@ -2,7 +2,6 @@
 "% Utilization" = "% użycia";
 "%@ cores" = "Rdzenie %@";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@ to podstawowa część macOS. Bez niej Mac przestałby działać.";
-"%@ of %@" = "%@ z %@";
 "%@: the app did not accept the request" = "%@: aplikacja nie przyjęła żądania";
 "Active time" = "Czas aktywności";
 "Administrator mode" = "Tryb administratora";
@@ -71,7 +70,7 @@
 "Last exit code" = "Ostatni kod";
 "Light" = "Jasny";
 "Light, dark or match the system" = "Jasny, ciemny lub zgodny z systemem";
-"Load average" = "Średnie obciążenie";
+"Average" = "Średnia";
 "Logical processors" = "Procesory logiczne";
 "Login items" = "Rzeczy otwierane";
 "Low (4 s)" = "Niska (4 s)";
@@ -132,7 +131,8 @@
 "Supported" = "Obsługiwana";
 "Suspend process" = "Wstrzymaj proces";
 "Suspended" = "Wstrzymany";
-"Swap" = "Plik wymiany";
+"Moved to disk" = "Przeniesiono na dysk";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "Pamięć (swap), którą macOS przeniósł na dysk, bo nie zmieściła się w RAM. Jej ponowny odczyt jest wolniejszy.";
 "System" = "System";
 "System daemon" = "Demon systemowy";
 "System disk" = "Dysk systemowy";
@@ -231,3 +231,9 @@
 "The check failed. Try again later." = "Sprawdzanie nie powiodło się. Spróbuj ponownie później.";
 "You have the latest version" = "Masz najnowszą wersję";
 "New version %@" = "Nowa wersja %@";
+"Temperature" = "Temperatura";
+"Fan" = "Wentylator";
+"Fan %@" = "Wentylator %@";
+"%@ RPM" = "%@ obr./min";
+"CPU temperature in menu bar" = "Temperatura CPU na pasku menu";
+"The hottest sensor of the processor" = "Najcieplejszy czujnik procesora";

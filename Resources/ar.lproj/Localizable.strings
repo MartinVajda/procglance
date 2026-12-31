@@ -2,7 +2,6 @@
 "% Utilization" = "% الاستخدام";
 "%@ cores" = "أنوية %@";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@ جزء أساسي من macOS. سيتوقف جهاز Mac بدونه.";
-"%@ of %@" = "%@ من %@";
 "%@: the app did not accept the request" = "%@: لم يقبل التطبيق الطلب";
 "Active time" = "وقت النشاط";
 "Administrator mode" = "وضع المسؤول";
@@ -71,7 +70,7 @@
 "Last exit code" = "آخر رمز خروج";
 "Light" = "فاتح";
 "Light, dark or match the system" = "فاتح أو داكن أو مطابق للنظام";
-"Load average" = "متوسط الحمل";
+"Average" = "المتوسط";
 "Logical processors" = "المعالجات المنطقية";
 "Login items" = "عناصر تسجيل الدخول";
 "Low (4 s)" = "منخفضة (4 ث)";
@@ -132,7 +131,8 @@
 "Supported" = "مدعومة";
 "Suspend process" = "تعليق العملية";
 "Suspended" = "معلّق";
-"Swap" = "ذاكرة التبديل";
+"Moved to disk" = "منقولة إلى القرص";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "ذاكرة (swap) نقلها macOS إلى القرص لأن ذاكرة RAM لم تتسع لها. إعادة قراءتها أبطأ.";
 "System" = "النظام";
 "System daemon" = "برنامج نظام خفي";
 "System disk" = "قرص النظام";
@@ -231,3 +231,9 @@
 "The check failed. Try again later." = "فشل التحقق. أعد المحاولة لاحقًا.";
 "You have the latest version" = "لديك أحدث إصدار";
 "New version %@" = "إصدار جديد %@";
+"Temperature" = "درجة الحرارة";
+"Fan" = "المروحة";
+"Fan %@" = "المروحة %@";
+"%@ RPM" = "%@ دورة/دقيقة";
+"CPU temperature in menu bar" = "حرارة المعالج في شريط القائمة";
+"The hottest sensor of the processor" = "أسخن مستشعر في المعالج";

@@ -74,7 +74,7 @@ struct NetInfo: Identifiable {
     var totalIn: UInt64 = 0, totalOut: UInt64 = 0
 }
 
-struct GpuInfo { var util = 0.0, renderer = 0.0, tiler = 0.0; var mem: UInt64 = 0; var cores = 0 }
+struct GpuInfo { var util = 0.0, renderer = 0.0, tiler = 0.0; var temp: Double? = nil; var mem: UInt64 = 0; var cores = 0 }
 
 struct Snapshot {
     var procs: [Proc] = []
@@ -82,11 +82,11 @@ struct Snapshot {
     var cpu = 0.0, cpuUser = 0.0, cpuSystem = 0.0
     var cores: [Double] = []
     var threads = 0
-    var load: [Double] = [0, 0, 0]
     var mem = MemInfo()
     var disks: [DiskInfo] = []
     var nets: [NetInfo] = []
     var gpu = GpuInfo()
+    var sensors = SensorValues()
 }
 
 // MARK: - Helpers
@@ -322,6 +322,7 @@ final class Sampler {
     private var ifConnected: Set<String> = []
     let nettop = NetTop()
     let top = Top()
+    private let sensors = Sensors()
     /// For screenshots: shows only processes that ship with macOS.
     let demo = CommandLine.arguments.contains("--demo")
 
@@ -336,12 +337,12 @@ final class Sampler {
     }
 
     /// Only the total CPU and memory load, for the menu bar while nothing else is visible.
-    func sampleLoad() -> (cpu: Double, mem: Double) {
+    func sampleLoad() -> (cpu: Double, mem: Double, temp: Double?) {
         top.stop()
         var s = Snapshot()
         sampleCPU(&s)
         sampleMemory(&s)
-        return (s.cpu, s.mem.percent)
+        return (s.cpu, s.mem.percent, MenuBar.showsTemperature ? sensors.readCPU() : nil)
     }
 
     func sample(apps: [pid_t: String], useTop: Bool = true) -> Snapshot {
@@ -355,6 +356,8 @@ final class Sampler {
         sampleDisks(&s, dt)
         sampleNets(&s, dt)
         let gpuTimes = sampleGPU(&s)
+        s.sensors = sensors.read()
+        if s.sensors.gpu == nil { s.sensors.gpu = s.gpu.temp }
         s.procs = sampleProcs(dt, gpuTimes, useTop)
         s.groups = group(&s.procs, apps)
         return s
@@ -535,7 +538,6 @@ final class Sampler {
             mach_port_deallocate(mach_task_self_, pset)
         }
         mach_port_deallocate(mach_task_self_, host)
-        getloadavg(&s.load, 3)
     }
 
     // MARK: Memory
@@ -613,6 +615,9 @@ final class Sampler {
                 s.gpu.renderer = num("Renderer Utilization %")
                 s.gpu.tiler = num("Tiler Utilization %")
                 s.gpu.mem = UInt64(num("In use system memory"))
+                // Reported by AMD graphics cards in Intel Macs.
+                let t = num("Temperature(C)")
+                if t > 1, t < 130 { s.gpu.temp = t }
             }
             s.gpu.cores = (prop(e, "gpu-core-count") as? NSNumber)?.intValue ?? 0
             var it: io_iterator_t = 0

@@ -150,13 +150,13 @@ final class Model: ObservableObject {
         busy = true
         let apps = runningApps
         queue.async {
-            var l: (cpu: Double, mem: Double)
+            var l: (cpu: Double, mem: Double, temp: Double?)
             if self.appHistory.isDue(30) {      // the app history needs processes now and then
                 let s = self.sampler.sample(apps: apps, useTop: false)
                 self.record(s, every: 30)
-                l = (s.cpu, s.mem.percent)
+                l = (s.cpu, s.mem.percent, s.sensors.cpu)
             } else { l = self.sampler.sampleLoad() }
-            DispatchQueue.main.async { MenuBar.shared.show(cpu: l.cpu, mem: l.mem); self.gap = true; self.busy = false }
+            DispatchQueue.main.async { MenuBar.shared.show(cpu: l.cpu, mem: l.mem, temp: l.temp); self.gap = true; self.busy = false }
         }
     }
 
@@ -178,7 +178,7 @@ final class Model: ObservableObject {
     }
 
     private func publish(_ s: Snapshot) {
-        MenuBar.shared.show(cpu: s.cpu, mem: s.mem.percent)
+        MenuBar.shared.show(cpu: s.cpu, mem: s.mem.percent, temp: s.sensors.cpu)
         var h = gap ? [:] : history     // graphs must not join values from before a gap
         gap = false
         func push(_ k: String, _ v: Double) {
@@ -187,12 +187,13 @@ final class Model: ObservableObject {
             if a.count > Self.points { a.removeFirst(a.count - Self.points) }
             h[k] = a
         }
-        push("cpu", s.cpu)
+        if s.cpu > 0 { push("cpu", s.cpu) }     // the very first sample has nothing to compare with
         for (i, c) in s.cores.enumerated() { push("core\(i)", c) }
         push("mem", s.mem.percent)
         for d in s.disks { push("disk.\(d.id)", d.active); push("read.\(d.id)", d.read); push("write.\(d.id)", d.write) }
         for n in s.nets { push("down.\(n.id)", n.down); push("up.\(n.id)", n.up) }
         push("gpu", s.gpu.util); push("gpu.r", s.gpu.renderer); push("gpu.t", s.gpu.tiler)
+        for (k, v) in [("temp.cpu", s.sensors.cpu), ("temp.gpu", s.sensors.gpu)] { if let v { push(k, v) } else { h[k] = nil } }
         history = h
         let on = AdminClient.shared.connected
         if admin != on { admin = on }

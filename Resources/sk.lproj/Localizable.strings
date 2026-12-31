@@ -2,7 +2,6 @@
 "% Utilization" = "% využitia";
 "%@ cores" = "Jadrá %@";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@ je základ systému macOS. Bez neho by sa počítač zastavil.";
-"%@ of %@" = "%@ z %@";
 "%@: the app did not accept the request" = "%@: aplikácia žiadosť neprijala";
 "Active time" = "Aktívny čas";
 "Administrator mode" = "Režim správcu";
@@ -71,7 +70,7 @@
 "Last exit code" = "Posledný kód";
 "Light" = "Svetlý";
 "Light, dark or match the system" = "Svetlý, tmavý alebo podľa systému";
-"Load average" = "Priem. záťaž";
+"Average" = "Priemer";
 "Logical processors" = "Logické procesory";
 "Login items" = "Položky prihlásenia";
 "Low (4 s)" = "Nízka (4 s)";
@@ -132,7 +131,8 @@
 "Supported" = "Podporovaná";
 "Suspend process" = "Pozastaviť proces";
 "Suspended" = "Pozastavené";
-"Swap" = "Odkladací priestor";
+"Moved to disk" = "Odložené na disk";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "Pamäť (swap), ktorú macOS presunul na disk, lebo sa nezmestila do RAM. Jej čítanie späť je pomalšie.";
 "System" = "Systém";
 "System daemon" = "Systémová služba";
 "System disk" = "Systémový disk";
@@ -231,3 +231,9 @@
 "The check failed. Try again later." = "Kontrola sa nepodarila. Skús to neskôr.";
 "You have the latest version" = "Máš najnovšiu verziu";
 "New version %@" = "Nová verzia %@";
+"Temperature" = "Teplota";
+"Fan" = "Ventilátor";
+"Fan %@" = "Ventilátor %@";
+"%@ RPM" = "%@ ot./min";
+"CPU temperature in menu bar" = "Teplota CPU v lište";
+"The hottest sensor of the processor" = "Najteplejší senzor procesora";

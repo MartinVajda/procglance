@@ -9,8 +9,6 @@
 /* %@ is the kind of cores as macOS names it, e.g. Performance */
 "%@ cores" = "%@ cores";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@ is a core part of macOS. Your Mac would stop without it.";
-/* Swap: used space of total space */
-"%@ of %@" = "%@ of %@";
 "%@: the app did not accept the request" = "%@: the app did not accept the request";
 "Active time" = "Active time";
 "Administrator mode" = "Administrator mode";
@@ -89,7 +87,7 @@
 /* Theme */
 "Light" = "Light";
 "Light, dark or match the system" = "Light, dark or match the system";
-"Load average" = "Load average";
+"Average" = "Average";
 "Logical processors" = "Logical processors";
 "Login items" = "Login items";
 "Low (4 s)" = "Low (4 s)";
@@ -153,7 +151,8 @@
 "Supported" = "Supported";
 "Suspend process" = "Suspend process";
 "Suspended" = "Suspended";
-"Swap" = "Swap";
+"Moved to disk" = "Moved to disk";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower.";
 "System" = "System";
 "System daemon" = "System daemon";
 "System disk" = "System disk";
@@ -263,3 +262,10 @@
 "The check failed. Try again later." = "The check failed. Try again later.";
 "You have the latest version" = "You have the latest version";
 "New version %@" = "New version %@";
+"Temperature" = "Temperature";
+"Fan" = "Fan";
+"Fan %@" = "Fan %@";
+/* Fan speed, revolutions per minute */
+"%@ RPM" = "%@ RPM";
+"CPU temperature in menu bar" = "CPU temperature in menu bar";
+"The hottest sensor of the processor" = "The hottest sensor of the processor";

@@ -2,7 +2,6 @@
 "% Utilization" = "% использования";
 "%@ cores" = "Ядра %@";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@ — ключевая часть macOS. Без неё Mac перестанет работать.";
-"%@ of %@" = "%@ из %@";
 "%@: the app did not accept the request" = "%@: приложение не приняло запрос";
 "Active time" = "Время активности";
 "Administrator mode" = "Режим администратора";
@@ -71,7 +70,7 @@
 "Last exit code" = "Последний код";
 "Light" = "Светлая";
 "Light, dark or match the system" = "Светлая, тёмная или как в системе";
-"Load average" = "Средняя нагрузка";
+"Average" = "Среднее";
 "Logical processors" = "Логические процессоры";
 "Login items" = "Объекты входа";
 "Low (4 s)" = "Низкая (4 с)";
@@ -132,7 +131,8 @@
 "Supported" = "Поддерживается";
 "Suspend process" = "Приостановить процесс";
 "Suspended" = "Приостановлено";
-"Swap" = "Подкачка";
+"Moved to disk" = "Выгружено на диск";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "Память (swap), которую macOS выгрузила на диск, потому что она не поместилась в ОЗУ. Обратное чтение медленнее.";
 "System" = "Система";
 "System daemon" = "Системный демон";
 "System disk" = "Системный диск";
@@ -231,3 +231,9 @@
 "The check failed. Try again later." = "Не удалось проверить. Повторите попытку позже.";
 "You have the latest version" = "У вас последняя версия";
 "New version %@" = "Новая версия %@";
+"Temperature" = "Температура";
+"Fan" = "Вентилятор";
+"Fan %@" = "Вентилятор %@";
+"%@ RPM" = "%@ об/мин";
+"CPU temperature in menu bar" = "Температура ЦП в строке меню";
+"The hottest sensor of the processor" = "Самый горячий датчик процессора";

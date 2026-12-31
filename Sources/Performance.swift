@@ -93,7 +93,7 @@ struct PerformancePage: View {
             HStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: 2) {
-                        side("cpu", L("CPU"), "\(fmt(s.cpu, 0))\(pc)", h("cpu"), W.cpu)
+                        side("cpu", L("CPU"), load(s.cpu, s.sensors.cpu), h("cpu"), W.cpu)
                         side("mem", L("Memory"), "\(gb(s.mem.used))/\(gb(s.mem.total, 0)) (\(fmt(s.mem.percent, 0))\(pc))", h("mem"), W.mem)
                         ForEach(Array(s.disks.enumerated()), id: \.element.id) { i, d in
                             side("disk.\(d.id)", L("Disk") + " \(i)", "\(d.ssd ? "SSD" : L("Disk"))\n\(fmt(d.active, 0))\(pc)", h("disk.\(d.id)"), W.disk)
@@ -102,7 +102,7 @@ struct PerformancePage: View {
                             let a = h("down.\(n.id)"), b = h("up.\(n.id)")
                             side("net.\(n.id)", n.name, L("S: \(bits(n.up))") + "\n" + L("R: \(bits(n.down))"), a, W.net, second: b, max: niceMax((a + b).max() ?? 0, floor: 12_500))
                         }
-                        side("gpu", "GPU 0", "\(Info.chip)\n\(fmt(s.gpu.util, 0))\(pc)", h("gpu"), W.gpu)
+                        side("gpu", "GPU 0", "\(Info.chip)\n" + load(s.gpu.util, s.sensors.gpu), h("gpu"), W.gpu)
                     }.padding(8)
                 }.frame(width: 236)
                 ScrollView { detail(s).padding(.horizontal, 22).padding(.vertical, 14) }.frame(maxWidth: .infinity)
@@ -143,9 +143,15 @@ struct PerformancePage: View {
         return i > 0 ? L("\(String(Int(Double(Model.points - 1) * i))) seconds") : L("Paused")
     }
 
-    private func props(_ rows: [(String, String)]) -> some View {
+    /// Under a graph: its time span and the average of the values it shows; two lines are added up.
+    private func footer(_ v: [Double], plus second: [Double] = [], _ text: (Double) -> String) -> some View {
+        caption(axis, v.isEmpty ? "–" : L("Average") + ": " + text((v + second).reduce(0, +) / Double(v.count)))
+    }
+    private func percent(_ v: Double) -> String { fmt(v, 0) + pc }
+
+    private func props(_ rows: [(String, String)], help: [String: String] = [:]) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 5) {
-            ForEach(rows, id: \.0) { r in GridRow { Text(r.0 + ":").foregroundStyle(W.dim); Text(r.1).textSelection(.enabled) } }
+            ForEach(rows, id: \.0) { r in GridRow { Text(r.0 + ":").foregroundStyle(W.dim); Text(r.1).textSelection(.enabled) }.help(help[r.0] ?? "") }
         }.font(.system(size: 12))
     }
 
@@ -168,34 +174,46 @@ struct PerformancePage: View {
                             .overlay(alignment: .topLeading) { Text(L("Core \(String(i))") + " · \(fmt(s.cores[i], 0))\(pc)").font(.system(size: 10)).foregroundStyle(W.dim).padding(4) }
                     }
                 }
-            } else { Graph(values: h("cpu"), color: W.cpu).frame(height: 290) }
-            caption(axis, "0")
+            } else { Graph(values: h("cpu"), color: W.cpu).frame(height: s.sensors.cpu == nil ? 290 : 220) }
+            footer(h("cpu"), percent)
+            temperature("temp.cpu", s.sensors.cpu, W.cpu)
             HStack(alignment: .top, spacing: 40) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 26) {
-                        Stat(label: L("Utilization"), value: "\(fmt(s.cpu, 0))\(pc)")
-                        Stat(label: L("User"), value: "\(fmt(s.cpuUser, 0))\(pc)")
-                        Stat(label: L("System"), value: "\(fmt(s.cpuSystem, 0))\(pc)")
+                        Stat(label: L("Utilization"), value: "\(fmt(s.cpu.rounded(), 0))\(pc)")
+                        Stat(label: L("User"), value: "\(fmt(s.cpuUser.rounded(), 0))\(pc)")
+                        Stat(label: L("System"), value: "\(fmt(max(s.cpu.rounded() - s.cpuUser.rounded(), 0), 0))\(pc)")     // so that the shown numbers add up
+                        if let t = s.sensors.cpu { Stat(label: L("Temperature"), value: degrees(t)).help(L("The hottest sensor of the processor")) }
                     }
                     HStack(spacing: 26) {
                         Stat(label: L("Processes"), value: "\(s.procs.count)")
                         Stat(label: L("Threads"), value: "\(s.threads)")
-                        Stat(label: L("Load average"), value: fmt(s.load[0], 2))
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { t in Stat(label: L("Up time"), value: uptime(t.date)) }
                 }
                 props([(L("Cores"), "\(s.cores.count)")]
                       + Info.levels.map { (L("\($0.name) cores"), "\($0.cores)") }
                       + Info.levels.filter { $0.l2 > 0 }.map { (L("L2 cache, \($0.name)"), "\($0.l2 / 1_048_576) MB") }
-                      + [(L("Virtualization"), sysctlInt32("kern.hv_support") == 1 ? L("Supported") : L("Not supported"))])
+                      + [(L("Virtualization"), sysctlInt32("kern.hv_support") == 1 ? L("Supported") : L("Not supported"))]
+                      + fans(s.sensors.fans))
             }.padding(.top, 10)
         }
     }
 
-    private func sysctlInt32(_ n: String) -> Int32 {
-        var v: Int32 = 0; var z = MemoryLayout<Int32>.size
-        sysctlbyname(n, &v, &z, nil, 0)
-        return v
+    private func load(_ v: Double, _ temp: Double?) -> String { fmt(v, 0) + pc + (temp.map { " (\(degrees($0)))" } ?? "") }
+
+    /// Scale 0 to 100 °C, more only for an even hotter chip.
+    @ViewBuilder private func temperature(_ key: String, _ now: Double?, _ c: Color) -> some View {
+        if now != nil {
+            let top = max(100, h(key).max() ?? 0)
+            caption(L("Temperature"), degrees(top)).padding(.top, 6)
+            Graph(values: h(key), max: top, color: c).frame(height: 70)
+            footer(h(key), degrees)
+        }
+    }
+
+    private func fans(_ v: [Double]) -> [(String, String)] {
+        v.enumerated().map { (v.count == 1 ? L("Fan") : L("Fan \(String($0 + 1))"), ltr(L("\(fmt($1, 0)) RPM"))) }
     }
 
     private func uptime(_ d: Date) -> String {
@@ -210,7 +228,7 @@ struct PerformancePage: View {
             title(L("Memory"), gb(x.total, 0))
             caption(L("Memory usage"), gb(x.total, 0))
             Graph(values: h("mem"), color: W.mem).frame(height: 230)
-            caption(axis, "0")
+            footer(h("mem"), percent)
             caption(L("Memory composition"), "").padding(.top, 6)
             GeometryReader { g in
                 HStack(spacing: 0) {
@@ -226,7 +244,8 @@ struct PerformancePage: View {
                 Stat(label: L("Cached"), value: gb(x.cached))
                 Stat(label: L("Memory pressure"), value: x.pressure >= 4 ? L("Critical") : x.pressure == 2 ? L("Elevated") : L("Normal"))
             }.padding(.top, 10)
-            props(parts.prefix(3).map { ($0.0, gb($0.1)) } + [(L("Swap"), L("\(gb(x.swapUsed)) of \(gb(x.swapTotal))"))]).padding(.top, 8)
+            props(parts.prefix(3).map { ($0.0, gb($0.1)) } + [(L("Moved to disk"), gb(x.swapUsed))],
+                  help: [L("Moved to disk"): L("Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower.")]).padding(.top, 8)
         }
     }
 
@@ -239,10 +258,10 @@ struct PerformancePage: View {
             title(L("Disk") + " (\(d.id))", d.model)
             caption(L("Active time"), "100\(pc)")
             Graph(values: h("disk.\(d.id)"), color: W.disk).frame(height: 200)
-            caption(axis, "0")
+            footer(h("disk.\(d.id)"), percent)
             caption(L("Disk transfer rate"), rate(top)).padding(.top, 6)
             Graph(values: r, second: w, max: top, color: W.disk).frame(height: 100)
-            caption(axis, "0")
+            footer(r, plus: w, rate)
             HStack(alignment: .top, spacing: 40) {
                 HStack(spacing: 26) {
                     Stat(label: L("Active time"), value: "\(fmt(d.active, 0))\(pc)")
@@ -263,7 +282,7 @@ struct PerformancePage: View {
             title(n.name, n.id)
             caption(L("Throughput"), bits(top))
             Graph(values: a, second: b, max: top, color: W.net).frame(height: 290)
-            caption(axis, "0")
+            footer(a, plus: b, bits)
             HStack(alignment: .top, spacing: 40) {
                 HStack(spacing: 26) {
                     Stat(label: L("Send"), value: bits(n.up), dashed: true, color: W.net)
@@ -279,14 +298,16 @@ struct PerformancePage: View {
             title("GPU", Info.chip)
             caption(L("% Utilization"), "100\(pc)")
             Graph(values: h("gpu"), color: W.gpu).frame(height: 200)
-            caption(axis, "0")
+            footer(h("gpu"), percent)
             HStack(spacing: 12) {
                 VStack(spacing: 4) { caption(L("Renderer"), "\(fmt(s.gpu.renderer, 0))\(pc)"); Graph(values: h("gpu.r"), color: W.gpu).frame(height: 90) }
                 VStack(spacing: 4) { caption(L("Geometry (tiler)"), "\(fmt(s.gpu.tiler, 0))\(pc)"); Graph(values: h("gpu.t"), color: W.gpu).frame(height: 90) }
             }.padding(.top, 6)
+            temperature("temp.gpu", s.sensors.gpu, W.gpu)
             HStack(alignment: .top, spacing: 40) {
                 HStack(spacing: 26) {
                     Stat(label: L("Utilization"), value: "\(fmt(s.gpu.util, 0))\(pc)")
+                    if let t = s.sensors.gpu { Stat(label: L("Temperature"), value: degrees(t)) }
                     Stat(label: L("Shared GPU memory"), value: gb(s.gpu.mem))
                 }
                 props([(L("GPU cores"), s.gpu.cores > 0 ? "\(s.gpu.cores)" : "–"), (L("Memory type"), L("Unified with RAM"))])

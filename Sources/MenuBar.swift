@@ -5,6 +5,7 @@ import SwiftUI
 final class MenuBar: NSObject {
     static let shared = MenuBar()
     static var enabled: Bool { UserDefaults.standard.bool(forKey: "menuBar") }
+    static var showsTemperature: Bool { UserDefaults.standard.bool(forKey: "menuBarTemp") }
 
     private var item: NSStatusItem?
     private var shown = ""
@@ -20,7 +21,7 @@ final class MenuBar: NSObject {
             item = i
             shown = ""
             popover.behavior = .transient
-            show(cpu: Model.shared.snap.cpu, mem: Model.shared.snap.mem.percent)
+            refresh()
         } else if !Self.enabled, let i = item {
             popover.close()
             NSStatusBar.system.removeStatusItem(i)
@@ -28,25 +29,34 @@ final class MenuBar: NSObject {
         }
     }
 
-    func show(cpu: Double, mem: Double) {
+    func refresh() {
+        let s = Model.shared.snap
+        show(cpu: s.cpu, mem: s.mem.percent, temp: s.sensors.cpu)
+    }
+
+    func show(cpu: Double, mem: Double, temp: Double?) {
         guard let b = item?.button else { return }
         let rows = [("CPU", fmt(cpu, 0) + pc), ("RAM", fmt(mem, 0) + pc)]
-        let text = rows.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
+        let t = Self.showsTemperature ? temp.map(degrees) : nil
+        let text = (rows.map { "\($0.0) \($0.1)" } + (t.map { [$0] } ?? [])).joined(separator: ", ")
         guard text != shown else { return }
         shown = text
-        b.image = Self.image(rows)
+        b.image = Self.image(rows, t)
         b.setAccessibilityLabel("ProcGlance, " + text)
     }
 
     /// Two short lines, so the item stays narrow next to the notch.
-    static func image(_ rows: [(String, String)]) -> NSImage {
+    static func image(_ rows: [(String, String)], _ temp: String? = nil) -> NSImage {
         let a: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium), .foregroundColor: NSColor.black]
-        let i = NSImage(size: NSSize(width: 54, height: 22), flipped: true) { r in
+        let big: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.black]
+        let extra = temp.map { ($0 as NSString).size(withAttributes: big) } ?? .zero
+        let i = NSImage(size: NSSize(width: 54 + (temp == nil ? 0 : ceil(extra.width) + 7), height: 22), flipped: true) { _ in
+            temp.map { ($0 as NSString).draw(at: NSPoint(x: 61, y: (22 - extra.height) / 2), withAttributes: big) }
             for (n, row) in rows.enumerated() {
                 let y = CGFloat(n) * 10 + 0.5
                 (row.0 as NSString).draw(at: NSPoint(x: 0, y: y), withAttributes: a)
                 let v = row.1 as NSString
-                v.draw(at: NSPoint(x: r.width - v.size(withAttributes: a).width, y: y), withAttributes: a)
+                v.draw(at: NSPoint(x: 54 - v.size(withAttributes: a).width, y: y), withAttributes: a)
             }
             return true
         }
@@ -107,7 +117,7 @@ struct MenuBarPanel: View {
         let s = m.snap
         VStack(alignment: .leading, spacing: 12) {
             UpdateRow()
-            load(L("CPU"), s.cpu, W.cpu, "")
+            load(L("CPU"), s.cpu, W.cpu, s.sensors.cpu.map(degrees) ?? "")
             load(L("Memory"), s.mem.percent, W.mem, "\(gb(s.mem.used)) / \(gb(s.mem.total, 0))")
             Divider()
             top(L("Most CPU"), Array(s.groups.sorted { $0.cpu > $1.cpu }.prefix(5))) { pct($0.cpu * cpuFactor) }

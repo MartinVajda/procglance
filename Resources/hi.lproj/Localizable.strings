@@ -2,7 +2,6 @@
 "% Utilization" = "% उपयोग";
 "%@ cores" = "%@ कोर";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@ macOS का मुख्य हिस्सा है। इसके बिना आपका Mac रुक जाएगा।";
-"%@ of %@" = "%2$@ में से %1$@";
 "%@: the app did not accept the request" = "%@: ऐप ने अनुरोध स्वीकार नहीं किया";
 "Active time" = "सक्रिय समय";
 "Administrator mode" = "ऐडमिनिस्ट्रेटर मोड";
@@ -71,7 +70,7 @@
 "Last exit code" = "पिछला एग्ज़िट कोड";
 "Light" = "हल्का";
 "Light, dark or match the system" = "हल्का, गहरा या सिस्टम के अनुसार";
-"Load average" = "औसत लोड";
+"Average" = "औसत";
 "Logical processors" = "लॉजिकल प्रोसेसर";
 "Login items" = "लॉगइन आइटम";
 "Low (4 s)" = "धीमी (4 से॰)";
@@ -132,7 +131,8 @@
 "Supported" = "समर्थित";
 "Suspend process" = "प्रोसेस निलंबित करें";
 "Suspended" = "निलंबित";
-"Swap" = "स्वैप";
+"Moved to disk" = "डिस्क पर भेजी गई";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "वह मेमोरी (swap) जिसे macOS ने RAM में जगह न होने पर डिस्क पर भेजा। इसे वापस पढ़ना धीमा होता है।";
 "System" = "सिस्टम";
 "System daemon" = "सिस्टम डेमन";
 "System disk" = "सिस्टम डिस्क";
@@ -231,3 +231,9 @@
 "The check failed. Try again later." = "जाँच विफल रही। बाद में फिर कोशिश करें।";
 "You have the latest version" = "आपके पास नवीनतम संस्करण है";
 "New version %@" = "नया संस्करण %@";
+"Temperature" = "तापमान";
+"Fan" = "पंखा";
+"Fan %@" = "पंखा %@";
+"%@ RPM" = "%@ RPM";
+"CPU temperature in menu bar" = "मेनू बार में CPU तापमान";
+"The hottest sensor of the processor" = "प्रोसेसर का सबसे गर्म सेंसर";

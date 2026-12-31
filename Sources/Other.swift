@@ -189,6 +189,7 @@ struct SettingsPage: View {
     @AppStorage("startPage") private var startPage = "processes"
     @AppStorage("onTop") private var onTop = false
     @AppStorage("menuBar") private var menuBar = false
+    @AppStorage("menuBarTemp") private var menuBarTemp = false
     @AppStorage("cpuPerCore") private var cpuPerCore = false
     @AppStorage("checkUpdates") private var checkUpdates = true
     @ObservedObject private var update = UpdateCheck.shared
@@ -228,6 +229,11 @@ struct SettingsPage: View {
                 card("menubar.rectangle", L("Show in menu bar"), L("CPU and memory at a glance. Closing the window then keeps the app running.")) {
                     Toggle(L("Show in menu bar"), isOn: $menuBar).toggleStyle(.switch)
                 }
+                if menuBar, m.snap.sensors.cpu != nil {
+                    card("thermometer.medium", L("CPU temperature in menu bar"), L("The hottest sensor of the processor")) {
+                        Toggle(L("CPU temperature in menu bar"), isOn: $menuBarTemp).toggleStyle(.switch)
+                    }
+                }
                 card("cpu", L("CPU usage of processes"), L("What 100% means in the process lists")) {
                     Picker(L("CPU usage of processes"), selection: $cpuPerCore) { Text(L("Whole processor")).tag(false); Text(L("One core, as in Activity Monitor")).tag(true) }
                 }
@@ -244,6 +250,7 @@ struct SettingsPage: View {
             }.padding(20) }
         }
         .onChange(of: menuBar) { apply(); m.reschedule() }
+        .onChange(of: menuBarTemp) { MenuBar.shared.refresh() }
         .onChange(of: checkUpdates) { update.settingChanged() }
         .onChange(of: theme) { apply() }
         .onChange(of: onTop) { apply() }

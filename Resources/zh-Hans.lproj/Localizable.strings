@@ -2,7 +2,6 @@
 "% Utilization" = "% 利用率";
 "%@ cores" = "%@ 核心";
 "%@ is a core part of macOS. Your Mac would stop without it." = "%@ 是 macOS 的核心部分。没有它，Mac 将停止运行。";
-"%@ of %@" = "%@ / %@";
 "%@: the app did not accept the request" = "%@：该 App 未接受请求";
 "Active time" = "活动时间";
 "Administrator mode" = "管理员模式";
@@ -71,7 +70,7 @@
 "Last exit code" = "上次退出代码";
 "Light" = "浅色";
 "Light, dark or match the system" = "浅色、深色或跟随系统";
-"Load average" = "平均负载";
+"Average" = "平均值";
 "Logical processors" = "逻辑处理器";
 "Login items" = "登录项";
 "Low (4 s)" = "低（4 秒）";
@@ -132,7 +131,8 @@
 "Supported" = "支持";
 "Suspend process" = "挂起进程";
 "Suspended" = "已挂起";
-"Swap" = "交换空间";
+"Moved to disk" = "已移至磁盘";
+"Memory (swap) that macOS moved to the disk because it did not fit in RAM. Reading it back is slower." = "因 RAM 容量不足而被 macOS 移至磁盘的内存（swap）。重新读取时速度较慢。";
 "System" = "系统";
 "System daemon" = "系统守护进程";
 "System disk" = "系统磁盘";
@@ -231,3 +231,9 @@
 "The check failed. Try again later." = "检查失败。请稍后再试。";
 "You have the latest version" = "你使用的是最新版本";
 "New version %@" = "新版本 %@";
+"Temperature" = "温度";
+"Fan" = "风扇";
+"Fan %@" = "风扇 %@";
+"%@ RPM" = "%@ 转/分";
+"CPU temperature in menu bar" = "在菜单栏显示 CPU 温度";
+"The hottest sensor of the processor" = "处理器中温度最高的传感器";
