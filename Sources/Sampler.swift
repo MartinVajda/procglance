@@ -319,6 +319,7 @@ final class Sampler {
     private let tick: Double
     private var ifNames: [String: String] = [:]
     private var ifNamesAge = 0
+    private var ifConnected: Set<String> = []
     let nettop = NetTop()
     let top = Top()
     /// For screenshots: shows only processes that ship with macOS.
@@ -631,13 +632,6 @@ final class Sampler {
     // MARK: Network
 
     private func sampleNets(_ s: inout Snapshot, _ dt: Double) {
-        if ifNamesAge % 30 == 0 {
-            for i in (SCNetworkInterfaceCopyAll() as? [SCNetworkInterface]) ?? [] {
-                if let b = SCNetworkInterfaceGetBSDName(i) as String?, let n = SCNetworkInterfaceGetLocalizedDisplayName(i) as String? { ifNames[b] = n }
-            }
-        }
-        ifNamesAge += 1
-
         var addr4: [String: String] = [:], addr6: [String: String] = [:]
         var ifa: UnsafeMutablePointer<ifaddrs>?
         if getifaddrs(&ifa) == 0 {
@@ -654,6 +648,16 @@ final class Sampler {
             }
             freeifaddrs(ifa)
         }
+
+        // Read the names again as soon as an adapter comes or goes, otherwise a new one would show only as "en7" at first.
+        let connected = Set(addr4.keys)
+        if ifNamesAge % 30 == 0 || connected != ifConnected {
+            for i in (SCNetworkInterfaceCopyAll() as? [SCNetworkInterface]) ?? [] {
+                if let b = SCNetworkInterfaceGetBSDName(i) as String?, let n = SCNetworkInterfaceGetLocalizedDisplayName(i) as String? { ifNames[b] = n }
+            }
+        }
+        ifConnected = connected
+        ifNamesAge += 1
 
         var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
         var len = 0
