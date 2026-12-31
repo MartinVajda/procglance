@@ -36,6 +36,7 @@ struct PendingKill: Identifiable {
     var name: String
     var force: Bool
     var system: Bool
+    var several = false
 }
 
 final class Model: ObservableObject {
@@ -46,11 +47,17 @@ final class Model: ObservableObject {
     @Published var history: [String: [Double]] = [:]
     @Published var page: Page = .processes
     @Published var search = ""
-    @Published var selected: Set<pid_t> = []      // selected process
-    @Published var selectedGroup: pid_t?           // selected whole group
+    @Published var selection: Set<RowKey> = []
+    @Published var openGroups: Set<pid_t> = []     // expanded tasks
+    @Published var scrollTarget: RowKey?           // row the keyboard moved to
+    weak var window: NSWindow?
+    var cursor: RowKey?
+    var anchor: RowKey?
+    var visible: [RowKey] = []                     // rows of the current page in their order
     @Published var notice: Notice?
     @Published var pendingKill: PendingKill?
     @Published var showRun = false
+    @Published var focusSearch = 0
     @Published var admin = false
     @Published var unlocking = false
 
@@ -138,8 +145,8 @@ final class Model: ObservableObject {
         let on = AdminClient.shared.connected
         if admin != on { admin = on }
         let alive = Set(s.procs.map(\.pid))
-        if !selected.isSubset(of: alive) { selected.formIntersection(alive) }
-        if let g = selectedGroup, !alive.contains(g) { selectedGroup = nil }
+        let kept = selection.filter { alive.contains($0.pid) }
+        if kept.count != selection.count { selection = kept }
         snap = s
     }
 
@@ -154,33 +161,19 @@ final class Model: ObservableObject {
 
     // MARK: Selection and actions
 
-    var selectionName: String? {
-        if let g = selectedGroup { return snap.groups.first { $0.id == g }?.name }
-        return selected.first.flatMap { s in snap.procs.first { $0.pid == s }?.name }
-    }
-
-    func select(proc: pid_t) { selectedGroup = nil; selected = [proc] }
-    func select(group: pid_t) { selected = []; selectedGroup = group }
-
-    func endSelected(force: Bool = false) {
-        if let g = selectedGroup, let grp = snap.groups.first(where: { $0.id == g }) { end(group: grp, force: force) }
-        else if let s = selected.first, let p = snap.procs.first(where: { $0.pid == s }) { end(proc: p, force: force) }
-    }
-
     func end(group g: ProcGroup, force: Bool) {
         // Only the main process is asked to quit; it closes its own helpers.
         request(PendingKill(targets: force ? g.members : [g.leader], name: g.name, force: force, system: g.category == .system))
     }
 
     func end(proc p: Proc, force: Bool) {
-        let sys = p.path.hasPrefix("/System/") || p.path.hasPrefix("/usr/libexec/") || p.path.hasPrefix("/usr/sbin/") || p.path.hasPrefix("/sbin/")
-        request(PendingKill(targets: [p], name: p.name, force: force, system: sys))
+        request(PendingKill(targets: [p], name: p.name, force: force, system: p.isSystem))
     }
 
-    private func request(_ k: PendingKill) {
+    func request(_ k: PendingKill) {
         if k.targets.contains(where: { $0.pid <= 1 }) {
             notice = Notice(title: L("This process can't be ended"), text: L("\(k.name) is a core part of macOS. Your Mac would stop without it."))
-        } else if k.force || k.system { pendingKill = k } else { perform(k) }
+        } else if k.force || k.system || k.several { pendingKill = k } else { perform(k) }
     }
 
     func perform(_ k: PendingKill) {
@@ -269,6 +262,8 @@ func L(_ key: String.LocalizationValue) -> String { String(localized: key) }
 let pc = Bundle.main.preferredLocalizations.first == "en" ? "%" : "\u{a0}%"
 func fmt(_ v: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", locale: .current, v) }
 func pct(_ v: Double) -> String { (v < 0.05 ? "0" : fmt(v)) + pc }
+/// Multiplier for the CPU share of a process: 1 = share of the whole processor, core count = per core.
+var cpuFactor: Double { UserDefaults.standard.bool(forKey: "cpuPerCore") ? Double(ProcessInfo.processInfo.processorCount) : 1 }
 func mb(_ b: UInt64) -> String { fmt(Double(b) / 1_048_576) + " MB" }
 func gb(_ b: UInt64, _ d: Int = 1) -> String { fmt(Double(b) / 1_073_741_824, d) + " GB" }
 func gbDec(_ b: UInt64) -> String { fmt(Double(b) / 1e9, 0) + " GB" }

@@ -8,7 +8,7 @@ struct ProcessesPage: View {
     @AppStorage("memPercent") private var memPercent = false
     @State private var sort = Col.name
     @State private var asc = true
-    @State private var open: Set<pid_t> = []
+    @AppStorage("cpuPerCore") private var cpuPerCore = false
     @State private var closed: Set<Category> = []
 
     private enum Row: Identifiable {
@@ -18,6 +18,13 @@ struct ProcessesPage: View {
             case .header(let c, _): return "h\(c.rawValue)"
             case .group(let g): return "g\(g.id)"
             case .child(let p): return "c\(p.pid)"
+            }
+        }
+        var key: RowKey? {
+            switch self {
+            case .header: return nil
+            case .group(let g): return RowKey(pid: g.id, isGroup: true)
+            case .child(let p): return RowKey(pid: p.pid, isGroup: false)
             }
         }
     }
@@ -44,7 +51,7 @@ struct ProcessesPage: View {
         let all = m.snap.groups.filter { g in q.isEmpty || g.name.localizedStandardContains(q) || g.members.contains { $0.matches(q) } }
         func expand(_ list: [ProcGroup]) -> [Row] {
             sorted(list).flatMap { g -> [Row] in
-                guard g.members.count > 1, open.contains(g.id) else { return [.group(g)] }
+                guard g.members.count > 1, m.openGroups.contains(g.id) else { return [.group(g)] }
                 return [.group(g)] + g.members.sorted { $0.pid == g.id ? $1.pid != g.id : ($1.pid != g.id && ($0.name, $0.pid) < ($1.name, $1.pid)) }.map { .child($0) }
             }
         }
@@ -66,6 +73,8 @@ struct ProcessesPage: View {
 
     var body: some View {
         let s = m.snap
+        let rows = self.rows
+        let _ = m.visible = rows.compactMap(\.key)
         let disk = s.disks.map(\.active).max() ?? 0
         let net = s.nets.reduce(0) { $0 + $1.down + $1.up }
         VStack(spacing: 0) {
@@ -73,14 +82,15 @@ struct ProcessesPage: View {
                 AdminButton()
                 RunButton()
                 EndButton()
-                Button { efficiency() } label: { Label(L("Efficiency mode"), systemImage: "leaf") }
-                    .buttonStyle(FluentButton()).disabled(m.selectionName == nil)
+                Button { m.toggleEfficiency(m.allSelectedProcs) } label: { Label(L("Efficiency mode"), systemImage: "leaf") }
+                    .buttonStyle(FluentButton()).disabled(m.selection.isEmpty)
                 Menu {
                     Toggle(L("Group by type"), isOn: $grouped)
                     Toggle(L("Memory as percentage"), isOn: $memPercent)
+                    Toggle(L("CPU per core, as in Activity Monitor"), isOn: $cpuPerCore)
                     Divider()
-                    Button(L("Expand all")) { open = Set(s.groups.map(\.id)); closed = [] }
-                    Button(L("Collapse all")) { open = [] }
+                    Button(L("Expand all")) { m.openGroups = Set(s.groups.map(\.id)); closed = [] }
+                    Button(L("Collapse all")) { m.openGroups = [] }
                 } label: { Label(L("View"), systemImage: "list.bullet.indent") }
                     .menuStyle(.button).buttonStyle(FluentButton()).fixedSize()
             }
@@ -94,23 +104,16 @@ struct ProcessesPage: View {
                 head(.gpu, "GPU", 78, fmt(s.gpu.util, 0) + pc, heat(s.gpu.util / 100), right: true)
             }.frame(height: 62)
             Rectangle().fill(W.line).frame(height: 1)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(rows) { r in
-                        switch r {
-                        case .header(let c, let n): header(c, n)
-                        case .group(let g): groupRow(g)
-                        case .child(let p): childRow(p)
-                        }
+            KeyScroll {
+                ForEach(rows) { r in
+                    switch r {
+                    case .header(let c, let n): header(c, n)
+                    case .group(let g): groupRow(g)
+                    case .child(let p): childRow(p)
                     }
                 }
             }
         }
-    }
-
-    private func efficiency() {
-        if let g = m.selectedGroup, let grp = m.snap.groups.first(where: { $0.id == g }) { m.toggleEfficiency(grp.members) }
-        else { m.toggleEfficiency(m.snap.procs.filter { m.selected.contains($0.pid) }) }
     }
 
     private func header(_ c: Category, _ n: Int) -> some View {
@@ -130,7 +133,7 @@ struct ProcessesPage: View {
                 if status == L("Suspended") { Image(systemName: "pause.circle").foregroundStyle(.orange) }
                 Text(status).lineLimit(1)
             }.font(.system(size: 11)).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 120, alignment: .leading)
-            HeatCell(text: pct(cpu), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 82)
+            HeatCell(text: pct(cpu * cpuFactor), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 82)
             HeatCell(text: memText(mem), level: heat(Double(mem) / Double(max(m.snap.mem.total, 1))), width: 98)
             HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: 92)
             HeatCell(text: mbits(net), level: heat(net * 8 < 50_000 ? 0 : net / 12_500_000), width: 92)
@@ -142,9 +145,9 @@ struct ProcessesPage: View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 if g.members.count > 1 {
-                    Button { if open.remove(g.id) == nil { open.insert(g.id) } } label: {
-                        Image(systemName: open.contains(g.id) ? "chevron.down" : "chevron.right").font(.system(size: 9)).frame(width: 20, height: 30).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel(open.contains(g.id) ? L("Collapse") : L("Expand"))
+                    Button { if m.openGroups.remove(g.id) == nil { m.openGroups.insert(g.id) } } label: {
+                        Image(systemName: m.openGroups.contains(g.id) ? "chevron.down" : "chevron.right").font(.system(size: 9)).frame(width: 20, height: 30).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(m.openGroups.contains(g.id) ? L("Collapse") : L("Expand"))
                 } else { Color.clear.frame(width: 20, height: 1) }
                 ProcIcon(path: g.leader.path)
                 Text(g.name + (g.members.count > 1 ? " (\(g.members.count))" : "")).font(.system(size: 13)).lineLimit(1)
@@ -153,8 +156,8 @@ struct ProcessesPage: View {
             cells(g.leader.status, g.cpu, g.mem, g.disk, g.net, g.gpu)
         }
         .frame(height: 30)
-        .modifier(RowBG(selected: m.selectedGroup == g.id))
-        .onTapGesture { m.select(group: g.id) }
+        .modifier(RowBG(selected: m.isSelected(RowKey(pid: g.id, isGroup: true))))
+        .onTapGesture { m.click(RowKey(pid: g.id, isGroup: true)) }
         .contextMenu { ProcMenu(proc: g.leader, group: g) }
     }
 
@@ -169,8 +172,8 @@ struct ProcessesPage: View {
             cells(p.status, p.cpu, p.mem, p.disk, p.net, p.gpu)
         }
         .frame(height: 30)
-        .modifier(RowBG(selected: m.selected.contains(p.pid)))
-        .onTapGesture { m.select(proc: p.pid) }
+        .modifier(RowBG(selected: m.isSelected(RowKey(pid: p.pid, isGroup: false))))
+        .onTapGesture { m.click(RowKey(pid: p.pid, isGroup: false)) }
         .contextMenu { ProcMenu(proc: p) }
     }
 }
@@ -210,6 +213,8 @@ struct DetailsPage: View {
     }
 
     var body: some View {
+        let list = self.list
+        let _ = m.visible = list.map { RowKey(pid: $0.pid, isGroup: false) }
         VStack(spacing: 0) {
             PageHeader(title: L("Details")) { AdminButton(); RunButton(); EndButton() }
             HStack(spacing: 0) {
@@ -218,12 +223,7 @@ struct DetailsPage: View {
                 head(.threads, L("Threads"), 58, right: true); head(.ports, L("Ports"), 96); head(.path, L("Path"), nil)
             }.frame(height: 34)
             Rectangle().fill(W.line).frame(height: 1)
-            ScrollViewReader { sv in
-                ScrollView {
-                    LazyVStack(spacing: 0) { ForEach(list) { row($0) } }
-                }
-                .onAppear { if let p = m.selected.first { DispatchQueue.main.async { sv.scrollTo(p, anchor: .center) } } }
-            }
+            KeyScroll { ForEach(list, id: \.rowID) { row($0) } }
         }
     }
 
@@ -233,7 +233,7 @@ struct DetailsPage: View {
             Text(String(p.pid)).padding(.trailing, 8).frame(width: 68, alignment: .trailing)
             Text(p.status.isEmpty ? L("Running") : p.status).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 112, alignment: .leading)
             Text(p.user).padding(.leading, 8).frame(width: 104, alignment: .leading)
-            Text(fmt(p.cpu)).padding(.trailing, 8).frame(width: 70, alignment: .trailing)
+            Text(fmt(p.cpu * cpuFactor)).padding(.trailing, 8).frame(width: 70, alignment: .trailing)
             Text(mb(p.mem)).padding(.trailing, 8).frame(width: 92, alignment: .trailing)
             Text(p.threads.map(String.init) ?? "–").padding(.trailing, 8).frame(width: 58, alignment: .trailing)
             Text(p.portText).padding(.leading, 8).frame(width: 96, alignment: .leading)
@@ -241,8 +241,8 @@ struct DetailsPage: View {
             Text(p.path).foregroundStyle(W.dim).truncationMode(.middle).padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading).help(p.path)
         }
         .font(.system(size: 12)).monospacedDigit().lineLimit(1).frame(height: 26)
-        .modifier(RowBG(selected: m.selected.contains(p.pid)))
-        .onTapGesture { m.select(proc: p.pid) }
+        .modifier(RowBG(selected: m.isSelected(RowKey(pid: p.pid, isGroup: false))))
+        .onTapGesture { m.click(RowKey(pid: p.pid, isGroup: false)) }
         .contextMenu { ProcMenu(proc: p) }
     }
 }
@@ -255,6 +255,7 @@ struct UsersPage: View {
 
     var body: some View {
         let users = self.users
+        let _ = m.visible = users.filter { open.contains($0.name) }.flatMap { $0.procs.map { RowKey(pid: $0.pid, isGroup: false) } }
         VStack(spacing: 0) {
             PageHeader(title: L("Users")) { RunButton(); EndButton() }
             HStack(spacing: 0) {
@@ -265,12 +266,10 @@ struct UsersPage: View {
                 HeadCell(title: L("Network"), width: 100, active: false, asc: true, right: true) {}
             }.frame(height: 34).allowsHitTesting(false)
             Rectangle().fill(W.line).frame(height: 1)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(users, id: \.name) { u in
-                        userRow(u)
-                        if open.contains(u.name) { ForEach(u.procs) { procRow($0) } }
-                    }
+            KeyScroll {
+                ForEach(users, id: \.name) { u in
+                    userRow(u)
+                    if open.contains(u.name) { ForEach(u.procs, id: \.rowID) { procRow($0) } }
                 }
             }
         }
@@ -316,13 +315,13 @@ struct UsersPage: View {
                 .padding(.leading, 56).frame(maxWidth: .infinity)
             cells(p.cpu, p.mem, p.disk, p.net)
         }
-        .frame(height: 30).modifier(RowBG(selected: m.selected.contains(p.pid)))
-        .onTapGesture { m.select(proc: p.pid) }.contextMenu { ProcMenu(proc: p) }
+        .frame(height: 30).modifier(RowBG(selected: m.isSelected(RowKey(pid: p.pid, isGroup: false))))
+        .onTapGesture { m.click(RowKey(pid: p.pid, isGroup: false)) }.contextMenu { ProcMenu(proc: p) }
     }
 
     private func cells(_ cpu: Double, _ mem: UInt64, _ disk: Double, _ net: Double) -> some View {
         HStack(spacing: 0) {
-            HeatCell(text: pct(cpu), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 90)
+            HeatCell(text: pct(cpu * cpuFactor), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 90)
             HeatCell(text: mb(mem), level: heat(Double(mem) / Double(max(m.snap.mem.total, 1))), width: 110)
             HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: 100)
             HeatCell(text: mbits(net), level: heat(net * 8 < 50_000 ? 0 : net / 12_500_000), width: 100)

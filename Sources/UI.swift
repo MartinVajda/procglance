@@ -103,6 +103,7 @@ struct TitleBar: View {
             }
         }
         .frame(height: 48)
+        .onChange(of: m.focusSearch) { focused = true }
     }
 }
 
@@ -235,11 +236,24 @@ struct EndButton: View {
     @EnvironmentObject var m: Model
     var body: some View {
         Button { m.endSelected() } label: { Label(L("End task"), systemImage: "nosign") }
-            .buttonStyle(FluentButton()).disabled(m.selectionName == nil)
+            .buttonStyle(FluentButton()).disabled(m.selection.isEmpty)
     }
 }
 
 // MARK: - Shared table parts
+
+/// Lazy list that follows the keyboard cursor.
+struct KeyScroll<C: View>: View {
+    @EnvironmentObject var m: Model
+    @ViewBuilder var rows: C
+    var body: some View {
+        ScrollViewReader { sv in
+            ScrollView { LazyVStack(spacing: 0) { rows } }
+                .onChange(of: m.scrollTarget) { if let k = m.scrollTarget { sv.scrollTo(k.id) } }
+                .onAppear { if let k = m.cursor { DispatchQueue.main.async { sv.scrollTo(k.id, anchor: .center) } } }
+        }
+    }
+}
 
 struct ProcIcon: View {
     var path: String
@@ -296,14 +310,20 @@ struct ProcMenu: View {
     @EnvironmentObject var m: Model
     var proc: Proc
     var group: ProcGroup? = nil
+    /// The menu acts on the whole selection when it was opened on one of several selected rows.
+    private var several: Bool { m.selection.count > 1 && m.isSelected(RowKey(pid: proc.pid, isGroup: group != nil)) }
+    private var targets: [Proc] { several ? m.allSelectedProcs : group?.members ?? [proc] }
+    private func end(_ force: Bool) {
+        if several { m.endSelected(force: force) } else if let group { m.end(group: group, force: force) } else { m.end(proc: proc, force: force) }
+    }
     var body: some View {
-        Button(L("End task")) { if let group { m.end(group: group, force: false) } else { m.end(proc: proc, force: false) } }
-        Button(L("Force quit")) { if let group { m.end(group: group, force: true) } else { m.end(proc: proc, force: true) } }
+        Button(L("End task")) { end(false) }
+        Button(L("Force quit")) { end(true) }
         Divider()
-        Button(proc.efficiency ? L("Turn off efficiency mode") : L("Efficiency mode")) { m.toggleEfficiency(group?.members ?? [proc]) }
-        if group == nil { Button(proc.suspended ? L("Resume process") : L("Suspend process")) { m.signal(proc, proc.suspended ? SIGCONT : SIGSTOP) } }
+        Button(proc.efficiency ? L("Turn off efficiency mode") : L("Efficiency mode")) { m.toggleEfficiency(targets) }
+        Button(proc.suspended ? L("Resume process") : L("Suspend process")) { m.toggleSuspend(targets) }
         Divider()
-        Button(L("Go to details")) { m.search = ""; m.select(proc: proc.pid); m.page = .details }
+        Button(L("Go to details")) { m.search = ""; m.select(RowKey(pid: proc.pid, isGroup: false)); m.page = .details }
         Button(L("Open file location")) { m.reveal(proc.path) }.disabled(proc.path.isEmpty)
         Button(L("Search online")) { m.searchOnline(proc.name) }
         Button(L("Copy path")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(proc.path, forType: .string) }.disabled(proc.path.isEmpty)

@@ -6,7 +6,7 @@ final class HostView<V: View>: NSHostingView<V> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var window: NSWindow!
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -29,7 +29,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.center()
         window.setFrameAutosaveName("main")
         applySettings()
+        Model.shared.window = window
         window.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { self.window.makeFirstResponder(nil) }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let w = self?.window, e.window === w, w.attachedSheet == nil else { return e }
+            return Model.shared.handleKey(e, inText: w.firstResponder is NSText) ? nil : e
+        }
         NSApp.activate(ignoringOtherApps: true)
         Model.shared.start()
     }
@@ -60,9 +66,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                              item(L("Quit ProcGlance"), #selector(NSApplication.terminate(_:)), "q")])
         add(L("Edit"), [item(L("Cut"), #selector(NSText.cut(_:)), "x"), item(L("Copy"), #selector(NSText.copy(_:)), "c"),
                         item(L("Paste"), #selector(NSText.paste(_:)), "v"), item(L("Select All"), #selector(NSText.selectAll(_:)), "a")])
+        func own(_ t: String, _ a: Selector, _ k: String, _ mods: NSEvent.ModifierFlags = .command, tag: Int = 0) -> NSMenuItem {
+            let i = item(t, a, k)
+            i.target = self; i.keyEquivalentModifierMask = mods; i.tag = tag
+            return i
+        }
+        let del = "\u{8}"
+        add(L("View"), Page.allCases.enumerated().map { own($1.title, #selector(showPage(_:)), $1 == .settings ? "," : "\($0 + 1)", tag: $0) }
+            + [.separator(), own(L("Find"), #selector(find), "f")])
+        add(L("Process"), [own(L("Run new task"), #selector(runNew), "n"), .separator(),
+                           own(L("End task"), #selector(endTask), del), own(L("Force quit"), #selector(forceQuit), del, [.command, .option]), .separator(),
+                           own(L("Suspend or resume"), #selector(suspend), "p"), own(L("Efficiency mode"), #selector(efficiency), "e")])
         add(L("Window"), [item(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"),
                      item(L("Close"), #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = main
+    }
+
+    @objc private func showPage(_ i: NSMenuItem) { Model.shared.page = Page.allCases[i.tag] }
+    @objc private func runNew() { Model.shared.showRun = true }
+    @objc private func endTask() { Model.shared.endSelected() }
+    @objc private func forceQuit() { Model.shared.endSelected(force: true) }
+    @objc private func suspend() { Model.shared.toggleSuspend(Model.shared.allSelectedProcs) }
+    @objc private func efficiency() { Model.shared.toggleEfficiency(Model.shared.allSelectedProcs) }
+    @objc private func find() { Model.shared.focusSearch += 1 }
+
+    func validateMenuItem(_ i: NSMenuItem) -> Bool {
+        guard window.attachedSheet == nil else { return false }
+        switch i.action {
+        case #selector(endTask), #selector(forceQuit), #selector(suspend), #selector(efficiency):
+            return !(window.firstResponder is NSText) && [.processes, .details, .users].contains(Model.shared.page) && !Model.shared.selection.isEmpty
+        default: return true
+        }
     }
 }
 

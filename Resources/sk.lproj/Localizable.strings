@@ -181,3 +181,14 @@
 "%@ seconds" = "%@ sekúnd";
 "S: %@" = "O: %@";
 "R: %@" = "P: %@";
+"%@ tasks" = "Vybrané úlohy (%@)";
+"This process can't be suspended" = "Tento proces sa nedá pozastaviť";
+"%@ belongs to macOS. Suspending it could freeze your Mac." = "%@ patrí systému macOS. Jeho pozastavenie by mohlo zmraziť počítač.";
+"CPU per core, as in Activity Monitor" = "CPU na jadro ako v Monitore aktivity";
+"CPU usage of processes" = "Využitie procesora pri procesoch";
+"What 100% means in the process lists" = "Čo znamená 100 % v zoznamoch procesov";
+"Whole processor" = "Celý procesor";
+"One core, as in Activity Monitor" = "Jedno jadro ako v Monitore aktivity";
+"Find" = "Hľadať";
+"Process" = "Proces";
+"Suspend or resume" = "Pozastaviť alebo pokračovať";

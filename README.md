@@ -27,6 +27,22 @@ Requires macOS 14 or later, on Apple silicon or Intel.
 2. Open it and drag **ProcGlance** to **Applications**.
 3. Open ProcGlance. It is not notarized by Apple yet, so macOS blocks the first launch. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| ↑ ↓, Page Up, Page Down, Home, End | Move in the list, with Shift select a range |
+| → ← | Expand or collapse a task |
+| Delete | End the selected tasks |
+| ⌥⌘Delete, Shift+Delete | Force quit |
+| ⌘P | Suspend or resume |
+| ⌘E | Efficiency mode |
+| ⌘F | Search, then ↓ to go to the list |
+| ⌘N | Run new task |
+| ⌘1 to ⌘6, ⌘, | Switch pages, open Settings |
+
+⌘-click and Shift-click select several tasks.
+
 ## Administrator mode
 
 Without administrator rights, macOS does not show the disk activity of processes owned by other users and does not let you end them. **Administrator mode** asks for your password and starts a helper with root rights.
@@ -38,7 +54,8 @@ Without administrator rights, macOS does not show the disk activity of processes
 
 ## Good to know
 
-- 100% CPU means the whole processor, as in Windows. Activity Monitor counts 100% per core, so its numbers are higher.
+- 100% CPU means the whole processor, as in Windows. To count 100% per core like Activity Monitor, change **CPU usage of processes** in Settings.
+- Processes that belong to macOS cannot be suspended, because that could freeze your Mac.
 - Without administrator mode, memory and threads of other users' processes and all `kernel_task` values refresh every 5 seconds, and disk activity of other users' processes is not shown.
 - Listening ports of other users' processes are visible only in administrator mode.
 - Search online opens a Google search for the process name, only when you click it.
