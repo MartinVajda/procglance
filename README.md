@@ -4,9 +4,11 @@
 
 A fast, native task manager for macOS with a familiar Windows 11-style layout. Free and open source.
 
-![Processes page](docs/processes.jpg)
+![Processes sorted by memory](docs/processes.png)
 
-![Performance page in dark mode](docs/performance-dark.jpg)
+![Performance page in dark mode: processor use and temperature](docs/performance-dark.png)
+
+![Battery in dark mode: power use, time left and the apps that drain it the most](docs/battery-dark.png)
 
 ## Features
 
