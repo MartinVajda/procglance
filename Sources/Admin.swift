@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import LocalAuthentication
 
 // Režim správcu. Appka otvorí súkromný socket a cez systémové okno macOS spustí svoju kópiu
 // ako root. Tá sa pripojí späť a skončí spolu s appkou. Smer spojenia (root → appka) znamená,
@@ -153,7 +154,9 @@ final class AdminClient {
         return Int32(l.dropFirst(2))
     }
 
-    /// Vyžiada heslo v systémovom okne. Volať mimo hlavného vlákna. Vráti text chyby, "" pri zrušení, nil pri úspechu.
+    /// Overí používateľa a spustí pomocníka. Volať mimo hlavného vlákna.
+    /// Odtlačok sa použije, keď je povolený a dostupný, inak systémové okno s heslom.
+    /// Vráti text chyby, "" pri zrušení, nil pri úspechu.
     func unlock() -> String? {
         guard let exe = Bundle.main.executablePath, let data = FileManager.default.contents(atPath: exe) else { return "Nenašiel sa súbor aplikácie." }
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -169,21 +172,18 @@ final class AdminClient {
 
         // Root spúšťa vlastnú kópiu s overeným odtlačkom, nie súbor, ktorý by sa dal medzitým vymeniť.
         let sh = """
-        set -e; T=$(/usr/bin/mktemp -d /private/var/root/spravca.XXXXXX); /bin/cp "$1" "$T/SpravcaUloh-pomocnik"; \
+        set -e; trap '' HUP; T=$(/usr/bin/mktemp -d /private/var/root/spravca.XXXXXX); /bin/cp "$1" "$T/SpravcaUloh-pomocnik"; \
         [ "$(/usr/bin/shasum -a 256 "$T/SpravcaUloh-pomocnik" | /usr/bin/cut -d' ' -f1)" = "$2" ] || { /bin/rm -rf "$T"; exit 9; }; \
         ( "$T/SpravcaUloh-pomocnik" --helper "$3" "$4" "$5"; /bin/rm -rf "$T" ) >/dev/null 2>&1 </dev/null &
         """
-        let script = """
-        on run argv
-        set c to "/bin/sh -c " & quoted form of (item 1 of argv) & " sh"
-        repeat with i from 2 to count of argv
-        set c to c & " " & quoted form of (item i of argv)
-        end repeat
-        do shell script c with prompt "Správca úloh chce čítať údaje systémových procesov a ukončovať ich." with administrator privileges
-        end run
-        """
-        let r = runTool("/usr/bin/osascript", ["-e", script, sh, exe, hash, path, String(getuid()), String(getpid())])
-        if r.code != 0 { return r.out.contains("-128") ? "" : r.out.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let args = [exe, hash, path, String(getuid()), String(getpid())]
+        var started = false
+        if TouchID.ready {
+            // -k: vždy nové overenie. Bez terminálu sudo heslo nepýta, pri neúspechu hneď skončí a nasleduje okno s heslom.
+            started = runTool("/usr/bin/sudo", ["-k", "/bin/sh", "-c", sh, "sh"] + args).code == 0
+        }
+        if !started, let e = runAsAdmin(sh, args,
+                                        prompt: "Správca úloh chce čítať údaje systémových procesov a ukončovať ich.") { return e }
 
         let end = Date().addingTimeInterval(10)
         while Date() < end {
@@ -196,6 +196,37 @@ final class AdminClient {
         }
         return "Pomocník sa nepripojil."
     }
+}
+
+/// Spustí skript s právami správcu cez okno macOS s heslom. Vráti text chyby, "" pri zrušení, nil pri úspechu.
+func runAsAdmin(_ sh: String, _ args: [String], prompt: String) -> String? {
+    let script = """
+    on run argv
+    set c to "/bin/sh -c " & quoted form of (item 1 of argv) & " sh"
+    repeat with i from 3 to count of argv
+    set c to c & " " & quoted form of (item i of argv)
+    end repeat
+    do shell script c with prompt (item 2 of argv) with administrator privileges
+    end run
+    """
+    let r = runTool("/usr/bin/osascript", ["-e", script, sh, prompt] + args)
+    if r.code == 0 { return nil }
+    return r.out.contains("-128") ? "" : r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+// MARK: - Touch ID
+
+/// Ak má používateľ Touch ID pre sudo už povolené (pam_tid.so v /etc/pam.d/sudo_local), appka ho využije.
+/// Sama nič nenastavuje: macOS tento súbor chráni aj pred rootom spusteným z appky.
+enum TouchID {
+    static let file = "/etc/pam.d/sudo_local"
+    /// Snímač je práve použiteľný (nie pri zavretom veku alebo zablokovaní).
+    static var available: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
+    static var enabled: Bool {
+        ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").components(separatedBy: "\n")
+            .contains { $0.hasPrefix("auth") && $0.contains("pam_tid.so") }
+    }
+    static var ready: Bool { enabled && available }
 }
 
 // MARK: - Test bez práv správcu
@@ -231,4 +262,6 @@ func adminSelfTest() {
     check("spojenie stále žije", c.sample() != nil)
     c.disconnect()
     check("po odpojení vracia nil", c.sample() == nil && !c.connected)
+
+    print("Touch ID: dostupný \(TouchID.available), povolený v systéme \(TouchID.enabled)")
 }

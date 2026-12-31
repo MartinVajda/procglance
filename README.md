@@ -27,6 +27,7 @@ Bez práv správcu macOS neposkytne údaje o `kernel_task` ani presnú pamäť, 
 Tlačidlo **Režim správcu** vyžiada overenie v systémovom okne a spustí pomocníka s právami roota.
 
 - Appka heslo nikdy nevidí, zadáva sa do okna macOS.
+- Netreba nič nastavovať. Kto má Touch ID pre `sudo` už povolené, overí sa odtlačkom, inak sa použije okno s heslom.
 - Nič sa natrvalo neinštaluje. Dočasná kópia v `/private/var/root` sa zmaže, keď pomocník skončí spolu s appkou.
 - Pomocník sa pripája k appke cez súkromný socket, obe strany si overia druhú a prijíma iba tri príkazy: meranie, signál procesu a režim efektivity.
 
