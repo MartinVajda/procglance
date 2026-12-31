@@ -32,7 +32,7 @@ struct ProcessesPage: View {
             switch sort {
             case .cpu where a.cpu != b.cpu: return order(a.cpu, b.cpu, asc)
             case .mem where a.mem != b.mem: return order(a.mem, b.mem, asc)
-            case .disk where a.disk != b.disk: return order(a.disk, b.disk, asc)
+            case .disk where a.disk != b.disk: return order(a.disk ?? -1, b.disk ?? -1, asc)
             case .net where a.net != b.net: return order(a.net, b.net, asc)
             case .gpu where a.gpu != b.gpu: return order(a.gpu, b.gpu, asc)
             case .pid: return order(a.id, b.id, asc)
@@ -120,12 +120,12 @@ struct ProcessesPage: View {
         }.buttonStyle(.plain)
     }
 
-    private func cells(_ cols: [ColW], _ p: Proc, _ cpu: Double, _ mem: UInt64, _ disk: Double, _ net: Double, _ gpu: Double) -> some View {
+    private func cells(_ cols: [ColW], _ p: Proc, _ cpu: Double, _ mem: UInt64, _ disk: Double?, _ net: Double, _ gpu: Double) -> some View {
         ForEach(cols.dropFirst()) { c in
             switch c.col {
             case .cpu: HeatCell(text: pct(cpu * cpuFactor), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: c.w)
             case .mem: HeatCell(text: memText(mem), level: heat(Double(mem) / Double(max(m.snap.mem.total, 1))), width: c.w)
-            case .disk: HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: c.w)
+            case .disk: DiskCell(disk: disk, width: c.w)
             case .net: HeatCell(text: mbits(net), level: heat(net * 8 < 50_000 ? 0 : net / 12_500_000), width: c.w)
             case .gpu: HeatCell(text: pct(gpu), level: heat(gpu < 0.05 ? 0 : gpu / 100), width: c.w)
             case .pid: Text(String(p.pid)).font(.system(size: 12)).monospacedDigit().padding(.trailing, 8).frame(width: c.w, alignment: .trailing)
@@ -192,7 +192,7 @@ struct DetailsPage: View {
             case .pid: return order(a.pid, b.pid, asc)
             case .cpu where a.cpu != b.cpu: return order(a.cpu, b.cpu, asc)
             case .mem where a.mem != b.mem: return order(a.mem, b.mem, asc)
-            case .disk where a.disk != b.disk: return order(a.disk, b.disk, asc)
+            case .disk where a.disk != b.disk: return order(a.disk ?? -1, b.disk ?? -1, asc)
             case .net where a.net != b.net: return order(a.net, b.net, asc)
             case .gpu where a.gpu != b.gpu: return order(a.gpu, b.gpu, asc)
             case .threads where a.threads != b.threads: return order(a.threads ?? -1, b.threads ?? -1, asc)
@@ -233,7 +233,7 @@ struct DetailsPage: View {
         case .cpu: Text(fmt(p.cpu * cpuFactor))
         case .mem: Text(mb(p.mem))
         case .threads: Text(p.threads.map(String.init) ?? "–")
-        case .disk: Text(mbs(p.disk))
+        case .disk: Text(p.disk.map(mbs) ?? "–").help(p.disk == nil ? diskHidden : "")
         case .net: Text(mbits(p.net))
         case .gpu: Text(pct(p.gpu))
         case .ports: Text(p.portText).help(p.ports == nil ? L("Ports of this process are visible only in administrator mode") : p.portText)
@@ -284,14 +284,14 @@ struct UsersPage: View {
         }
     }
 
-    private struct User { var name: String; var procs: [Proc]; var cpu = 0.0, disk = 0.0, net = 0.0; var mem: UInt64 = 0 }
+    private struct User { var name: String; var procs: [Proc]; var cpu = 0.0, net = 0.0; var disk: Double?; var mem: UInt64 = 0 }
 
     private var users: [User] {
         var d: [String: User] = [:]
         for p in m.snap.procs where p.matches(m.search) {
             var u = d[p.user] ?? User(name: p.user, procs: [])
             u.procs.append(p)
-            u.cpu += p.cpu; u.disk += p.disk; u.net += p.net; u.mem += p.mem
+            u.cpu += p.cpu; if let d = p.disk { u.disk = (u.disk ?? 0) + d }; u.net += p.net; u.mem += p.mem
             d[p.user] = u
         }
         return d.values.map { u in
@@ -328,11 +328,11 @@ struct UsersPage: View {
         .onTapGesture { m.click(RowKey(pid: p.pid, isGroup: false)) }.contextMenu { ProcMenu(proc: p) }
     }
 
-    private func cells(_ cpu: Double, _ mem: UInt64, _ disk: Double, _ net: Double) -> some View {
+    private func cells(_ cpu: Double, _ mem: UInt64, _ disk: Double?, _ net: Double) -> some View {
         HStack(spacing: 0) {
             HeatCell(text: pct(cpu * cpuFactor), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 90)
             HeatCell(text: mb(mem), level: heat(Double(mem) / Double(max(m.snap.mem.total, 1))), width: 110)
-            HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: 100)
+            DiskCell(disk: disk, width: 100)
             HeatCell(text: mbits(net), level: heat(net * 8 < 50_000 ? 0 : net / 12_500_000), width: 100)
         }
     }

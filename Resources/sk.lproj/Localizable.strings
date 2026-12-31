@@ -198,3 +198,10 @@
 "Move right" = "Posunúť doprava";
 "Hide column" = "Skryť stĺpec";
 "Restore" = "Obnoviť";
+"Show in menu bar" = "Zobraziť v lište";
+"CPU and memory at a glance. Closing the window then keeps the app running." = "Procesor a pamäť stále na očiach. Po zavretí okna appka beží ďalej.";
+"Most CPU" = "Najviac zaťažujú procesor";
+"Most memory" = "Najviac pamäte";
+"Open ProcGlance" = "Otvoriť ProcGlance";
+"Quit" = "Ukončiť";
+"Disk activity of this process is visible only in administrator mode" = "Disk tohto procesu vidno iba v režime správcu";

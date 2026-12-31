@@ -65,6 +65,7 @@ final class Model: ObservableObject {
     private let queue = DispatchQueue(label: "sampler", qos: .userInitiated)
     private var timer: Timer?
     private var busy = false
+    private var gap = false                        // only the total load was measured since the last snapshot
     private var icons: [String: NSImage] = [:]
 
     var interval: Double { UserDefaults.standard.object(forKey: "interval") as? Double ?? 1 }
@@ -108,10 +109,33 @@ final class Model: ObservableObject {
 
     func reschedule() {
         timer?.invalidate()
-        guard interval > 0 else { return }
-        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.tick() }
+        guard interval > 0 || MenuBar.enabled else { return }
+        let t = Timer(timeInterval: interval > 0 ? interval : 2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.onlyMenuBar { self.tickLoad() } else { self.tick() }
+        }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    /// Nothing but the menu bar item needs new values, so processes are not measured.
+    private var onlyMenuBar: Bool {
+        MenuBar.enabled && !MenuBar.shared.isOpen && (interval == 0 || window?.isVisible != true)
+    }
+
+    private func tickLoad() {
+        guard !busy else { return }
+        busy = true
+        queue.async {
+            let l = self.sampler.sampleLoad()
+            DispatchQueue.main.async { MenuBar.shared.show(cpu: l.cpu, mem: l.mem); self.gap = true; self.busy = false }
+        }
+    }
+
+    /// Measures at once after the window or the menu bar panel opens. Rates need a second sample.
+    func wake() {
+        tick()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.tick() }
     }
 
     func tick() {
@@ -128,7 +152,9 @@ final class Model: ObservableObject {
     }
 
     private func publish(_ s: Snapshot) {
-        var h = history
+        MenuBar.shared.show(cpu: s.cpu, mem: s.mem.percent)
+        var h = gap ? [:] : history     // graphs must not join values from before a gap
+        gap = false
         func push(_ k: String, _ v: Double) {
             var a = h[k] ?? []
             a.append(v)

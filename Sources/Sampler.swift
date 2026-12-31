@@ -18,7 +18,7 @@ struct Proc: Identifiable {
     var efficiency = false
     var cpu = 0.0            // % of the whole CPU (0–100), as in Windows
     var mem: UInt64 = 0
-    var disk = 0.0           // B/s
+    var disk: Double? = nil  // B/s; nil when macOS does not let us see it
     var net = 0.0            // B/s
     var gpu = 0.0            // %
     var threads: Int? = nil  // unknown until top reports
@@ -45,7 +45,8 @@ struct ProcGroup: Identifiable {
     var name: String
     var category: Category
     var members: [Proc]      // including the leader
-    var cpu = 0.0, disk = 0.0, net = 0.0, gpu = 0.0
+    var cpu = 0.0, net = 0.0, gpu = 0.0
+    var disk: Double? = nil  // sum of the members we can see
     var mem: UInt64 = 0
     var id: pid_t { leader.pid }
 }
@@ -308,7 +309,18 @@ final class Sampler {
         tick = Double(tb.numer) / Double(tb.denom) / 1e9
     }
 
+    /// Only the total CPU and memory load, for the menu bar while nothing else is visible.
+    func sampleLoad() -> (cpu: Double, mem: Double) {
+        nettop.stop()
+        top.stop()
+        var s = Snapshot()
+        sampleCPU(&s)
+        sampleMemory(&s)
+        return (s.cpu, s.mem.percent)
+    }
+
     func sample(apps: [pid_t: String]) -> Snapshot {
+        nettop.start()
         let now = ProcessInfo.processInfo.systemUptime
         let dt = lastTime > 0 ? max(now - lastTime, 0.05) : 0
         lastTime = now
@@ -393,9 +405,10 @@ final class Sampler {
                 p.mem = v.rss       // approximate, until top reports
                 if let t = tops[pid], t.time >= start { p.mem = t.mem; p.threads = t.threads }
             }
+            if hasDisk { p.disk = 0 }
             if dt > 0, let old = prev[pid], old.start == start {
                 p.cpu = min(max(0, (cpuTime - old.cpu) / dt / ncpu * 100), 100)
-                p.disk = hasDisk && old.hasDisk && disk > old.disk ? Double(disk - old.disk) / dt : 0
+                if hasDisk { p.disk = old.hasDisk && disk > old.disk ? Double(disk - old.disk) / dt : 0 }
             }
             next[pid] = Prev(start: start, cpu: cpuTime, disk: disk, hasDisk: hasDisk)
             p.net = net[pid] ?? 0
@@ -412,7 +425,7 @@ final class Sampler {
             out.append(p)
         } else if let a = admin?[0] {
             var p = Proc(pid: 0, ppid: 0, uid: 0, user: "root", name: "kernel_task", path: "", start: 0)
-            p.mem = a.mem; p.threads = a.threads
+            p.mem = a.mem; p.threads = a.threads; p.disk = 0
             if dt > 0, let old = prev[0] {
                 p.cpu = min(max(0, (a.cpu - old.cpu) / dt / ncpu * 100), 100)
                 p.disk = a.disk > old.disk ? Double(a.disk - old.disk) / dt : 0
@@ -444,7 +457,7 @@ final class Sampler {
             else if l.pid == 0 || ["/System/", "/usr/libexec/", "/usr/sbin/", "/usr/bin/", "/sbin/", "/Library/Apple/"].contains(where: l.path.hasPrefix) { cat = .system }
             else { cat = .background }
             var g = ProcGroup(leader: l, name: apps[lead] ?? displayName(l), category: cat, members: list)
-            for p in list { g.cpu += p.cpu; g.mem += p.mem; g.disk += p.disk; g.net += p.net; g.gpu += p.gpu }
+            for p in list { g.cpu += p.cpu; g.mem += p.mem; if let d = p.disk { g.disk = (g.disk ?? 0) + d }; g.net += p.net; g.gpu += p.gpu }
             g.gpu = min(g.gpu, 100)
             return g
         }

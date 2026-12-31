@@ -307,6 +307,18 @@ struct HeatCell: View {
     }
 }
 
+var diskHidden: String { L("Disk activity of this process is visible only in administrator mode") }
+
+/// Disk activity, with a dash when macOS does not let us see it.
+struct DiskCell: View {
+    let disk: Double?
+    let width: CGFloat
+    var body: some View {
+        if let disk { HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: width) }
+        else { HeatCell(text: "–", level: heat(0), width: width).help(diskHidden) }
+    }
+}
+
 /// Opacity of the cell tint for a load of 0–1.
 func heat(_ x: Double) -> Double { x <= 0 ? 0.05 : x < 0.02 ? 0.09 : x < 0.1 ? 0.18 : x < 0.3 ? 0.3 : x < 0.6 ? 0.42 : 0.6 }
 

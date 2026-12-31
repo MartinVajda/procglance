@@ -39,6 +39,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         NSApp.activate(ignoringOtherApps: true)
         Model.shared.start()
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+            // Without a window the app lives only in the menu bar, not in the Dock.
+            if MenuBar.enabled { DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) } }
+        }
+    }
+
+    func showWindow() {
+        MenuBar.shared.close()
+        NSApp.setActivationPolicy(.regular)
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        Model.shared.wake()
+    }
+
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool {
+        if !v { showWindow() }
+        return false
     }
 
     func applySettings() {
@@ -49,9 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         default: NSApp.appearance = nil
         }
         window.level = d.bool(forKey: "onTop") ? .floating : .normal
+        MenuBar.shared.update()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { !MenuBar.enabled }
     func applicationWillTerminate(_ n: Notification) { Model.shared.stop() }
 
     private func buildMenu() {
@@ -139,7 +158,7 @@ struct Main {
         for c in Category.allCases {
             let g = r.groups.filter { $0.category == c }.sorted { $0.mem > $1.mem }
             print("== \(c.title) (\(g.count))")
-            for x in g.prefix(6) { print("  \(x.name) [\(x.members.count)] cpu \(fmt(x.cpu)) mem \(mb(x.mem)) disk \(mbs(x.disk)) net \(mbits(x.net)) gpu \(fmt(x.gpu))") }
+            for x in g.prefix(6) { print("  \(x.name) [\(x.members.count)] cpu \(fmt(x.cpu)) mem \(mb(x.mem)) disk \(x.disk.map(mbs) ?? "–") net \(mbits(x.net)) gpu \(fmt(x.gpu))") }
         }
     }
 }

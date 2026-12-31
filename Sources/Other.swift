@@ -188,6 +188,7 @@ struct SettingsPage: View {
     @AppStorage("interval") private var interval = 1.0
     @AppStorage("startPage") private var startPage = "processes"
     @AppStorage("onTop") private var onTop = false
+    @AppStorage("menuBar") private var menuBar = false
     @AppStorage("cpuPerCore") private var cpuPerCore = false
 
     private func card<C: View>(_ icon: String, _ t: String, _ sub: String, @ViewBuilder _ c: () -> C) -> some View {
@@ -204,7 +205,7 @@ struct SettingsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: L("Settings")) {}
-            VStack(spacing: 5) {
+            ScrollView { VStack(spacing: 5) {
                 card("paintbrush", L("App theme"), L("Light, dark or match the system")) {
                     Picker(L("Theme"), selection: $theme) { Text(L("Use system setting")).tag("system"); Text(L("Light")).tag("light"); Text(L("Dark")).tag("dark") }
                 }
@@ -215,15 +216,18 @@ struct SettingsPage: View {
                     Picker(L("Speed"), selection: $interval) { Text(L("High (0.5 s)")).tag(0.5); Text(L("Normal (1 s)")).tag(1.0); Text(L("Low (4 s)")).tag(4.0); Text(L("Paused")).tag(0.0) }
                 }
                 card("pin", L("Always on top"), L("Keeps the window above others")) { Toggle(L("Always on top"), isOn: $onTop).toggleStyle(.switch) }
+                card("menubar.rectangle", L("Show in menu bar"), L("CPU and memory at a glance. Closing the window then keeps the app running.")) {
+                    Toggle(L("Show in menu bar"), isOn: $menuBar).toggleStyle(.switch)
+                }
                 card("cpu", L("CPU usage of processes"), L("What 100% means in the process lists")) {
                     Picker(L("CPU usage of processes"), selection: $cpuPerCore) { Text(L("Whole processor")).tag(false); Text(L("One core, as in Activity Monitor")).tag(true) }
                 }
                 card("info.circle", "ProcGlance \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")", L("Free and open source (MIT License)")) {
                     Button(L("Open on GitHub")) { NSWorkspace.shared.open(URL(string: "https://github.com/MartinVajda/procglance")!) }
                 }
-            }.padding(20)
-            Spacer()
+            }.padding(20) }
         }
+        .onChange(of: menuBar) { apply(); m.reschedule() }
         .onChange(of: theme) { apply() }
         .onChange(of: onTop) { apply() }
         .onChange(of: interval) { m.reschedule() }

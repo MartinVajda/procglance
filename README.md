@@ -16,6 +16,7 @@ A fast, native task manager for macOS with a familiar Windows 11-style layout. F
 - **Ports**: see which process listens on a TCP port. Type `:3000` in the search box to find who holds it, or just `:` to list everything that listens.
 - **Control**: end, force quit, suspend or resume a process, or move it to efficiency mode.
 - **Administrator mode** (optional): disk activity and control of system processes.
+- **Menu bar** (optional, in Settings): CPU and memory load at a glance, with the heaviest processes one click away. With the window closed the app measures only the total load.
 - **Columns**: in Processes and Details, drag a header to move it, drag its right edge to resize it (double-click to restore), right-click to show or hide columns. The layout is remembered.
 - Light and dark theme. English and Slovak.
 - No account and no tracking.
