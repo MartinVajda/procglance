@@ -23,6 +23,8 @@ struct Proc: Identifiable {
     var gpu = 0.0            // %
     var threads: Int? = nil  // unknown until top reports
     var ports: [UInt16]? = nil  // listening TCP ports; nil when macOS does not let us see them
+    var cpuTime: Double? = nil  // seconds since the process started
+    var diskTotal: UInt64? = nil
     var leader: pid_t = 0
     var id: pid_t { pid }
 
@@ -175,19 +177,33 @@ class ToolStream {
         guard input == nil else { return }
         // nettop reads keys from stdin, and with a closed one (/dev/null) it spins at 130% CPU.
         // So the tool gets an open pipe. However the app ends, the pipe closes and the shell kills the tool at once.
-        let p = Process(), pipe = Pipe(), stdin = Pipe()
+        // Into a pipe the tools write in large blocks, so several measurements would arrive at once and
+        // late. Into a terminal they write every line immediately.
+        var master: Int32 = -1, slave: Int32 = -1
+        var mode = termios()
+        cfmakeraw(&mode)
+        guard openpty(&master, &slave, nil, &mode, nil) == 0 else { return }
+        _ = fcntl(master, F_SETFD, FD_CLOEXEC)
+        let p = Process(), stdin = Pipe(), out = FileHandle(fileDescriptor: slave, closeOnDealloc: true)
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "exec 3<&0; LC_ALL=C \(command) <&3 & read x <&3; kill -9 $!"]
-        p.standardOutput = pipe
+        p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         p.standardInput = stdin
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let d = h.availableData
-            if d.isEmpty { h.readabilityHandler = nil } else { self?.feed(d, from: stdin) }
-        }
         pending = Data()
+        do { try p.run() } catch { close(master); return }
+        try? out.close()        // only the tool keeps it, so reading ends when the tool does
         input = stdin
-        do { try p.run() } catch { input = nil }
+        Thread.detachNewThread { [weak self] in
+            var buf = [UInt8](repeating: 0, count: 65536)
+            while true {
+                let n = read(master, &buf, buf.count)
+                if n < 0, errno == EINTR { continue }
+                guard n > 0 else { break }
+                self?.feed(Data(buf[0..<n]), from: stdin)
+            }
+            close(master)
+        }
     }
 
     func stop() {
@@ -218,8 +234,12 @@ final class NetTop: ToolStream {
     private var blockTime = 0.0
     private var lastTime = 0.0
     private var current: [pid_t: Double] = [:]
+    private var moved: [pid_t: UInt64] = [:]
 
     var rates: [pid_t: Double] { lock.lock(); defer { lock.unlock() }; return current }
+
+    /// Bytes transferred since the previous call. The running nettop also counts connections closed meanwhile.
+    func takeMoved() -> [pid_t: UInt64] { lock.lock(); defer { moved = [:]; lock.unlock() }; return moved }
 
     init() { super.init("/usr/bin/nettop -P -x -L 0 -s 2 -J bytes_in,bytes_out") }
 
@@ -236,8 +256,13 @@ final class NetTop: ToolStream {
         guard !block.isEmpty else { return }
         let dt = blockTime - lastTime
         var r: [pid_t: Double] = [:]
-        if lastTime > 0, dt > 0.1 {
-            for (pid, b) in block { if let l = last[pid], b > l { r[pid] = Double(b - l) / dt } }
+        if lastTime > 0 {
+            for (pid, b) in block {
+                if dt > 0.1, let l = last[pid], b > l { r[pid] = Double(b - l) / dt }
+                let l = last[pid] ?? 0
+                let n = b >= l ? b - l : b      // a lower count belongs to a new process with the same PID
+                if n > 0 { moved[pid, default: 0] += n }
+            }
         }
         current = r
         last = block
@@ -297,7 +322,7 @@ final class Sampler {
     let nettop = NetTop()
     let top = Top()
     /// For screenshots: shows only processes that ship with macOS.
-    private let demo = CommandLine.arguments.contains("--demo")
+    let demo = CommandLine.arguments.contains("--demo")
 
     private typealias RespFn = @convention(c) (pid_t) -> pid_t
     private let responsible: RespFn? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
@@ -311,7 +336,6 @@ final class Sampler {
 
     /// Only the total CPU and memory load, for the menu bar while nothing else is visible.
     func sampleLoad() -> (cpu: Double, mem: Double) {
-        nettop.stop()
         top.stop()
         var s = Snapshot()
         sampleCPU(&s)
@@ -319,7 +343,7 @@ final class Sampler {
         return (s.cpu, s.mem.percent)
     }
 
-    func sample(apps: [pid_t: String]) -> Snapshot {
+    func sample(apps: [pid_t: String], useTop: Bool = true) -> Snapshot {
         nettop.start()
         let now = ProcessInfo.processInfo.systemUptime
         let dt = lastTime > 0 ? max(now - lastTime, 0.05) : 0
@@ -330,7 +354,7 @@ final class Sampler {
         sampleDisks(&s, dt)
         sampleNets(&s, dt)
         let gpuTimes = sampleGPU(&s)
-        s.procs = sampleProcs(dt, gpuTimes)
+        s.procs = sampleProcs(dt, gpuTimes, useTop)
         s.groups = group(&s.procs, apps)
         return s
     }
@@ -350,11 +374,11 @@ final class Sampler {
         return r
     }
 
-    private func sampleProcs(_ dt: Double, _ gpuTimes: [pid_t: UInt64]) -> [Proc] {
+    private func sampleProcs(_ dt: Double, _ gpuTimes: [pid_t: UInt64], _ useTop: Bool) -> [Proc] {
         let list = kinfoList([CTL_KERN, KERN_PROC, KERN_PROC_ALL])
         let admin = AdminClient.shared.sample()
         let ps = admin == nil ? psTable() : [:]
-        if admin == nil { top.start() } else { top.stop() }     // the helper measures all of it itself
+        if admin == nil, useTop { top.start() } else { top.stop() }     // the helper measures all of it itself
         let tops = admin == nil ? top.rows : [:]
         let net = nettop.rates
         var out: [Proc] = []
@@ -382,7 +406,7 @@ final class Sampler {
 
             var cpuTime = 0.0
             var disk: UInt64 = 0
-            var hasDisk = false
+            var hasDisk = false, hasCPU = false
             var ri = rusage_info_v4()
             let ok = withUnsafeMutablePointer(to: &ri) {
                 $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
@@ -401,11 +425,13 @@ final class Sampler {
                 p.efficiency = isBackground(pid)
                 p.ports = listeningPorts(pid)
             } else if let v = ps[pid] {
+                hasCPU = true
                 cpuTime = v.cpu
                 p.mem = v.rss       // approximate, until top reports
                 if let t = tops[pid], t.time >= start { p.mem = t.mem; p.threads = t.threads }
             }
-            if hasDisk { p.disk = 0 }
+            if hasDisk { p.disk = 0; p.diskTotal = disk; hasCPU = true }
+            if hasCPU { p.cpuTime = cpuTime }
             if dt > 0, let old = prev[pid], old.start == start {
                 p.cpu = min(max(0, (cpuTime - old.cpu) / dt / ncpu * 100), 100)
                 if hasDisk { p.disk = old.hasDisk && disk > old.disk ? Double(disk - old.disk) / dt : 0 }
@@ -425,7 +451,7 @@ final class Sampler {
             out.append(p)
         } else if let a = admin?[0] {
             var p = Proc(pid: 0, ppid: 0, uid: 0, user: "root", name: "kernel_task", path: "", start: 0)
-            p.mem = a.mem; p.threads = a.threads; p.disk = 0
+            p.mem = a.mem; p.threads = a.threads; p.disk = 0; p.cpuTime = a.cpu; p.diskTotal = a.disk
             if dt > 0, let old = prev[0] {
                 p.cpu = min(max(0, (a.cpu - old.cpu) / dt / ncpu * 100), 100)
                 p.disk = a.disk > old.disk ? Double(a.disk - old.disk) / dt : 0

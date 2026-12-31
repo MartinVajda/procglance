@@ -205,3 +205,17 @@
 "Open ProcGlance" = "Otvoriť ProcGlance";
 "Quit" = "Ukončiť";
 "Disk activity of this process is visible only in administrator mode" = "Disk tohto procesu vidno iba v režime správcu";
+"App history" = "História aplikácií";
+"CPU time" = "Čas procesora";
+"Clear history" = "Vymazať históriu";
+"Period" = "Obdobie";
+"Today" = "Dnes";
+"7 days" = "7 dní";
+"30 days" = "30 dní";
+"Clear the app history?" = "Vymazať históriu aplikácií?";
+"Clear" = "Vymazať";
+"Usage recorded so far will be deleted. This can't be undone." = "Doteraz zaznamenané údaje sa zmažú. Nedá sa to vrátiť späť.";
+"Recorded since %@." = "Zaznamenáva sa od %@.";
+"Recording has just started." = "Zaznamenávanie sa práve začalo.";
+"Usage is recorded while ProcGlance runs, also with the window closed." = "Údaje sa zbierajú, kým ProcGlance beží, aj so zavretým oknom.";
+"Usage is recorded only while this window is open. To record all the time, turn on Show in menu bar in Settings." = "Údaje sa zbierajú, len kým je toto okno otvorené. Ak ich chceš zbierať stále, zapni v Nastaveniach Zobraziť v lište.";

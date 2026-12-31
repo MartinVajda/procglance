@@ -149,6 +149,7 @@ struct RootView: View {
                     switch m.page {
                     case .processes: ProcessesPage()
                     case .performance: PerformancePage()
+                    case .history: HistoryPage()
                     case .startup: StartupPage()
                     case .users: UsersPage()
                     case .details: DetailsPage()

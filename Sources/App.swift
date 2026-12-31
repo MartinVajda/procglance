@@ -124,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 struct Main {
     static func main() {
         if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "--helper" { AdminHelper.main(Array(CommandLine.arguments.dropFirst(2))) }
-        if CommandLine.arguments.contains("--selftest") { adminSelfTest(); return }
+        if CommandLine.arguments.contains("--selftest") { adminSelfTest(); historySelfTest(); return }
         if CommandLine.arguments.contains("--dump") { dump(); return }
         let app = NSApplication.shared
         let d = AppDelegate()

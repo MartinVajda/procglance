@@ -239,6 +239,7 @@ struct DetailsPage: View {
         case .ports: Text(p.portText).help(p.ports == nil ? L("Ports of this process are visible only in administrator mode") : p.portText)
         case .path: Text(p.path).foregroundStyle(W.dim).truncationMode(.middle).help(p.path)
         case .name: HStack(spacing: 8) { ProcIcon(path: p.path); Text(p.name) }
+        case .cpuTime: EmptyView()      // only in the app history
         }
     }
 

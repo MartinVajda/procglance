@@ -2,12 +2,13 @@ import AppKit
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case processes, performance, startup, users, details, services, settings
+    case processes, performance, history, startup, users, details, services, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .processes: return L("Processes")
         case .performance: return L("Performance")
+        case .history: return L("App history")
         case .startup: return L("Startup apps")
         case .users: return L("Users")
         case .details: return L("Details")
@@ -19,6 +20,7 @@ enum Page: String, CaseIterable, Identifiable {
         switch self {
         case .processes: return "square.grid.2x2"
         case .performance: return "waveform.path.ecg.rectangle"
+        case .history: return "clock.arrow.circlepath"
         case .startup: return "gauge.with.needle"
         case .users: return "person.2"
         case .details: return "list.bullet"
@@ -61,6 +63,7 @@ final class Model: ObservableObject {
     @Published var admin = false
     @Published var unlocking = false
 
+    let appHistory = AppHistory()
     private let sampler = Sampler()
     private let queue = DispatchQueue(label: "sampler", qos: .userInitiated)
     private var timer: Timer?
@@ -77,7 +80,26 @@ final class Model: ObservableObject {
         reschedule()
     }
 
-    func stop() { sampler.nettop.stop(); sampler.top.stop(); AdminClient.shared.disconnect() }
+    func stop() {
+        timer?.invalidate()
+        queue.sync { sampler.nettop.stop(); sampler.top.stop() }
+        AdminClient.shared.disconnect()
+        appHistory.save()
+    }
+
+    /// Runs on the sampler queue.
+    private func record(_ s: Snapshot, every seconds: Double) {
+        guard !sampler.demo, appHistory.isDue(seconds) else { return }
+        appHistory.record(s.groups, net: sampler.nettop.takeMoved())
+    }
+
+    private var runningApps: [pid_t: String] {
+        var apps: [pid_t: String] = [:]
+        for a in NSWorkspace.shared.runningApplications where a.activationPolicy == .regular && a.processIdentifier > 0 {
+            apps[a.processIdentifier] = a.localizedName ?? "?"
+        }
+        return apps
+    }
 
     func toggleAdmin() {
         if admin { AdminClient.shared.disconnect(); admin = false; tick(); return }
@@ -126,8 +148,14 @@ final class Model: ObservableObject {
     private func tickLoad() {
         guard !busy else { return }
         busy = true
+        let apps = runningApps
         queue.async {
-            let l = self.sampler.sampleLoad()
+            var l: (cpu: Double, mem: Double)
+            if self.appHistory.isDue(30) {      // the app history needs processes now and then
+                let s = self.sampler.sample(apps: apps, useTop: false)
+                self.record(s, every: 30)
+                l = (s.cpu, s.mem.percent)
+            } else { l = self.sampler.sampleLoad() }
             DispatchQueue.main.async { MenuBar.shared.show(cpu: l.cpu, mem: l.mem); self.gap = true; self.busy = false }
         }
     }
@@ -141,12 +169,10 @@ final class Model: ObservableObject {
     func tick() {
         guard !busy else { return }
         busy = true
-        var apps: [pid_t: String] = [:]
-        for a in NSWorkspace.shared.runningApplications where a.activationPolicy == .regular && a.processIdentifier > 0 {
-            apps[a.processIdentifier] = a.localizedName ?? "?"
-        }
+        let apps = runningApps
         queue.async {
             let s = self.sampler.sample(apps: apps)
+            self.record(s, every: 10)
             DispatchQueue.main.async { self.publish(s); self.busy = false }
         }
     }

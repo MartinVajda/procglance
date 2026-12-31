@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Col: String {
-    case name, status, cpu, mem, disk, net, gpu, pid, user, threads, ports, path
+    case name, status, cpu, mem, disk, net, gpu, pid, user, threads, ports, path, cpuTime
 
     var title: String {
         switch self {
@@ -17,10 +17,11 @@ enum Col: String {
         case .threads: return L("Threads")
         case .ports: return L("Ports")
         case .path: return L("Path")
+        case .cpuTime: return L("CPU time")
         }
     }
     /// Columns with a load: the first click sorts them from the highest value.
-    var isLoad: Bool { [.cpu, .mem, .disk, .net, .gpu, .threads].contains(self) }
+    var isLoad: Bool { [.cpu, .mem, .disk, .net, .gpu, .threads, .cpuTime].contains(self) }
     var right: Bool { isLoad || self == .pid }
 }
 
@@ -46,6 +47,9 @@ final class ColumnLayout: ObservableObject {
         Spec(col: .cpu, width: 70), Spec(col: .mem, width: 92), Spec(col: .threads, width: 58),
         Spec(col: .disk, width: 92, shown: false), Spec(col: .net, width: 92, shown: false), Spec(col: .gpu, width: 78, shown: false),
         Spec(col: .ports, width: 96), Spec(col: .path, width: 260)])
+
+    static let history = ColumnLayout("columns.history", flex: .name, [
+        Spec(col: .name, width: 280), Spec(col: .cpuTime, width: 130), Spec(col: .net, width: 130), Spec(col: .disk, width: 130)])
 
     private let key: String?, flex: Col, specs: [Spec]
     @Published private(set) var order: [Col] = []
