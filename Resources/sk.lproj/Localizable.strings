@@ -192,3 +192,8 @@
 "Find" = "Hľadať";
 "Process" = "Proces";
 "Suspend or resume" = "Pozastaviť alebo pokračovať";
+"Columns" = "Stĺpce";
+"Reset columns" = "Obnoviť pôvodné stĺpce";
+"Move left" = "Posunúť doľava";
+"Move right" = "Posunúť doprava";
+"Hide column" = "Skryť stĺpec";

@@ -273,24 +273,27 @@ struct RowBG: ViewModifier {
     }
 }
 
-struct HeadCell: View {
-    var title: String, width: CGFloat?, active: Bool, asc: Bool
+struct HeadLabel: View {
+    var title: String, active: Bool, asc: Bool
     var big: String? = nil, heat: Double = 0, right = false
+    var body: some View {
+        VStack(alignment: right ? .trailing : .leading, spacing: 1) {
+            Image(systemName: asc ? "chevron.up" : "chevron.down").font(.system(size: 7)).opacity(active ? 1 : 0).frame(maxWidth: .infinity)
+            if let big { Text(big).font(.system(size: 16)).monospacedDigit().lineLimit(1) }
+            Text(title).font(.system(size: 12)).foregroundStyle(W.dim).lineLimit(1)
+        }
+        .padding(.horizontal, 8).padding(.bottom, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .bottomTrailing : .bottomLeading)
+        .background(heat > 0 ? W.heat.opacity(heat) : .clear)
+        .overlay(alignment: .trailing) { Rectangle().fill(W.line).frame(width: 1) }
+    }
+}
+
+struct HeadCell: View {
+    var title: String, width: CGFloat?, active: Bool, asc: Bool, right = false
     var action: () -> Void
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: right ? .trailing : .leading, spacing: 1) {
-                Image(systemName: asc ? "chevron.up" : "chevron.down").font(.system(size: 7)).opacity(active ? 1 : 0).frame(maxWidth: .infinity)
-                if let big { Text(big).font(.system(size: 16)).monospacedDigit() }
-                Text(title).font(.system(size: 12)).foregroundStyle(W.dim).lineLimit(1)
-            }
-            .padding(.horizontal, 8).padding(.bottom, 6)
-            .frame(width: width, alignment: right ? .trailing : .leading)
-            .frame(maxWidth: width == nil ? .infinity : nil, maxHeight: .infinity, alignment: right ? .bottomTrailing : .bottomLeading)
-            .background(heat > 0 ? W.heat.opacity(heat) : .clear)
-            .overlay(alignment: .trailing) { Rectangle().fill(W.line).frame(width: 1) }
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        Button(action: action) { HeadLabel(title: title, active: active, asc: asc, right: right).frame(width: width).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 }
 

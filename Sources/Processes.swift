@@ -1,7 +1,5 @@
 import SwiftUI
 
-enum Col: String { case name, status, cpu, mem, disk, net, gpu, pid, user, threads, ports, path }
-
 struct ProcessesPage: View {
     @EnvironmentObject var m: Model
     @AppStorage("grouped") private var grouped = true
@@ -37,6 +35,8 @@ struct ProcessesPage: View {
             case .disk where a.disk != b.disk: return order(a.disk, b.disk, asc)
             case .net where a.net != b.net: return order(a.net, b.net, asc)
             case .gpu where a.gpu != b.gpu: return order(a.gpu, b.gpu, asc)
+            case .pid: return order(a.id, b.id, asc)
+            case .user where a.leader.user != b.leader.user: return order(a.leader.user, b.leader.user, asc)
             case .status where a.leader.status != b.leader.status: return order(a.leader.status, b.leader.status, asc)
             default:
                 let c = a.name.localizedStandardCompare(b.name)
@@ -56,16 +56,10 @@ struct ProcessesPage: View {
             }
         }
         // Sorting by load uses one flat list, so the heaviest processes come first whatever their type.
-        guard grouped, sort == .name || sort == .status else { return expand(all) }
+        guard grouped, !sort.isLoad else { return expand(all) }
         return Category.allCases.flatMap { c -> [Row] in
             let g = all.filter { $0.category == c }
             return g.isEmpty ? [] : [.header(c, g.count)] + (closed.contains(c) ? [] : expand(g))
-        }
-    }
-
-    private func head(_ c: Col, _ t: String, _ w: CGFloat?, _ big: String? = nil, _ h: Double = 0, right: Bool = false) -> some View {
-        HeadCell(title: t, width: w, active: sort == c, asc: asc, big: big, heat: h, right: right) {
-            if sort == c { asc.toggle() } else { sort = c; asc = c == .name || c == .status }
         }
     }
 
@@ -88,28 +82,28 @@ struct ProcessesPage: View {
                     Toggle(L("Group by type"), isOn: $grouped)
                     Toggle(L("Memory as percentage"), isOn: $memPercent)
                     Toggle(L("CPU per core, as in Activity Monitor"), isOn: $cpuPerCore)
+                    Menu(L("Columns")) { ColumnChoices(layout: .processes) }
                     Divider()
                     Button(L("Expand all")) { m.openGroups = Set(s.groups.map(\.id)); closed = [] }
                     Button(L("Collapse all")) { m.openGroups = [] }
                 } label: { Label(L("View"), systemImage: "list.bullet.indent") }
                     .menuStyle(.button).buttonStyle(FluentButton()).fixedSize()
             }
-            HStack(spacing: 0) {
-                head(.name, L("Name"), nil)
-                head(.status, L("Status"), 120)
-                head(.cpu, L("CPU"), 82, fmt(s.cpu, 0) + pc, heat(s.cpu / 100), right: true)
-                head(.mem, L("Memory"), 98, fmt(s.mem.percent, 0) + pc, heat(s.mem.percent / 100), right: true)
-                head(.disk, "Disk", 92, fmt(disk, 0) + pc, heat(disk / 100), right: true)
-                head(.net, L("Network"), 92, fmt(net * 8 / 1e6, 0) + " Mb/s", heat(net / 12_500_000), right: true)
-                head(.gpu, "GPU", 78, fmt(s.gpu.util, 0) + pc, heat(s.gpu.util / 100), right: true)
-            }.frame(height: 62)
-            Rectangle().fill(W.line).frame(height: 1)
-            KeyScroll {
+            ColumnTable(layout: .processes, headHeight: 62, sort: $sort, asc: $asc, summary: { c in
+                switch c {
+                case .cpu: return (fmt(s.cpu, 0) + pc, heat(s.cpu / 100))
+                case .mem: return (fmt(s.mem.percent, 0) + pc, heat(s.mem.percent / 100))
+                case .disk: return (fmt(disk, 0) + pc, heat(disk / 100))
+                case .net: return (fmt(net * 8 / 1e6, 0) + " Mb/s", heat(net / 12_500_000))
+                case .gpu: return (fmt(s.gpu.util, 0) + pc, heat(s.gpu.util / 100))
+                default: return nil
+                }
+            }) { cols in
                 ForEach(rows) { r in
                     switch r {
                     case .header(let c, let n): header(c, n)
-                    case .group(let g): groupRow(g)
-                    case .child(let p): childRow(p)
+                    case .group(let g): groupRow(g, cols)
+                    case .child(let p): childRow(p, cols)
                     }
                 }
             }
@@ -126,22 +120,27 @@ struct ProcessesPage: View {
         }.buttonStyle(.plain)
     }
 
-    private func cells(_ status: String, _ cpu: Double, _ mem: UInt64, _ disk: Double, _ net: Double, _ gpu: Double) -> some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                if status == L("Efficiency mode") { Image(systemName: "leaf.fill").foregroundStyle(.green) }
-                if status == L("Suspended") { Image(systemName: "pause.circle").foregroundStyle(.orange) }
-                Text(status).lineLimit(1)
-            }.font(.system(size: 11)).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 120, alignment: .leading)
-            HeatCell(text: pct(cpu * cpuFactor), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 82)
-            HeatCell(text: memText(mem), level: heat(Double(mem) / Double(max(m.snap.mem.total, 1))), width: 98)
-            HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: 92)
-            HeatCell(text: mbits(net), level: heat(net * 8 < 50_000 ? 0 : net / 12_500_000), width: 92)
-            HeatCell(text: pct(gpu), level: heat(gpu < 0.05 ? 0 : gpu / 100), width: 78)
+    private func cells(_ cols: [ColW], _ p: Proc, _ cpu: Double, _ mem: UInt64, _ disk: Double, _ net: Double, _ gpu: Double) -> some View {
+        ForEach(cols.dropFirst()) { c in
+            switch c.col {
+            case .cpu: HeatCell(text: pct(cpu * cpuFactor), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: c.w)
+            case .mem: HeatCell(text: memText(mem), level: heat(Double(mem) / Double(max(m.snap.mem.total, 1))), width: c.w)
+            case .disk: HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: c.w)
+            case .net: HeatCell(text: mbits(net), level: heat(net * 8 < 50_000 ? 0 : net / 12_500_000), width: c.w)
+            case .gpu: HeatCell(text: pct(gpu), level: heat(gpu < 0.05 ? 0 : gpu / 100), width: c.w)
+            case .pid: Text(String(p.pid)).font(.system(size: 12)).monospacedDigit().padding(.trailing, 8).frame(width: c.w, alignment: .trailing)
+            case .user: Text(p.user).font(.system(size: 12)).lineLimit(1).padding(.leading, 8).frame(width: c.w, alignment: .leading)
+            default:
+                HStack(spacing: 4) {
+                    if p.status == L("Efficiency mode") { Image(systemName: "leaf.fill").foregroundStyle(.green) }
+                    if p.status == L("Suspended") { Image(systemName: "pause.circle").foregroundStyle(.orange) }
+                    Text(p.status).lineLimit(1)
+                }.font(.system(size: 11)).foregroundStyle(W.dim).padding(.leading, 8).frame(width: c.w, alignment: .leading)
+            }
         }
     }
 
-    private func groupRow(_ g: ProcGroup) -> some View {
+    private func groupRow(_ g: ProcGroup, _ cols: [ColW]) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 if g.members.count > 1 {
@@ -152,8 +151,9 @@ struct ProcessesPage: View {
                 ProcIcon(path: g.leader.path)
                 Text(g.name + (g.members.count > 1 ? " (\(g.members.count))" : "")).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 0)
-            }.padding(.leading, 14).frame(maxWidth: .infinity)
-            cells(g.leader.status, g.cpu, g.mem, g.disk, g.net, g.gpu)
+            }.padding(.leading, 14).frame(width: cols[0].w)
+            cells(cols, g.leader, g.cpu, g.mem, g.disk, g.net, g.gpu)
+            Spacer(minLength: 0)
         }
         .frame(height: 30)
         .modifier(RowBG(selected: m.isSelected(RowKey(pid: g.id, isGroup: true))))
@@ -161,15 +161,16 @@ struct ProcessesPage: View {
         .contextMenu { ProcMenu(proc: g.leader, group: g) }
     }
 
-    private func childRow(_ p: Proc) -> some View {
+    private func childRow(_ p: Proc, _ cols: [ColW]) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 ProcIcon(path: p.path)
                 Text(p.name).font(.system(size: 13)).lineLimit(1)
                 Text("\(String(p.pid))").font(.system(size: 11)).foregroundStyle(W.dim)
                 Spacer(minLength: 0)
-            }.padding(.leading, 64).frame(maxWidth: .infinity)
-            cells(p.status, p.cpu, p.mem, p.disk, p.net, p.gpu)
+            }.padding(.leading, 64).frame(width: cols[0].w).clipped()
+            cells(cols, p, p.cpu, p.mem, p.disk, p.net, p.gpu)
+            Spacer(minLength: 0)
         }
         .frame(height: 30)
         .modifier(RowBG(selected: m.isSelected(RowKey(pid: p.pid, isGroup: false))))
@@ -191,6 +192,9 @@ struct DetailsPage: View {
             case .pid: return order(a.pid, b.pid, asc)
             case .cpu where a.cpu != b.cpu: return order(a.cpu, b.cpu, asc)
             case .mem where a.mem != b.mem: return order(a.mem, b.mem, asc)
+            case .disk where a.disk != b.disk: return order(a.disk, b.disk, asc)
+            case .net where a.net != b.net: return order(a.net, b.net, asc)
+            case .gpu where a.gpu != b.gpu: return order(a.gpu, b.gpu, asc)
             case .threads where a.threads != b.threads: return order(a.threads ?? -1, b.threads ?? -1, asc)
             case .ports where a.ports?.first != b.ports?.first:     // processes with a port always come first
                 guard let x = a.ports?.first, let y = b.ports?.first else { return a.ports?.first != nil }
@@ -206,39 +210,44 @@ struct DetailsPage: View {
         }
     }
 
-    private func head(_ c: Col, _ t: String, _ w: CGFloat?, right: Bool = false) -> some View {
-        HeadCell(title: t, width: w, active: sort == c, asc: asc, right: right) {
-            if sort == c { asc.toggle() } else { sort = c; asc = ![.cpu, .mem, .threads].contains(c) }
-        }
-    }
-
     var body: some View {
         let list = self.list
         let _ = m.visible = list.map { RowKey(pid: $0.pid, isGroup: false) }
         VStack(spacing: 0) {
-            PageHeader(title: L("Details")) { AdminButton(); RunButton(); EndButton() }
-            HStack(spacing: 0) {
-                head(.name, L("Name"), 180); head(.pid, "PID", 68, right: true); head(.status, L("Status"), 112)
-                head(.user, L("User"), 104); head(.cpu, L("CPU"), 70, right: true); head(.mem, L("Memory"), 92, right: true)
-                head(.threads, L("Threads"), 58, right: true); head(.ports, L("Ports"), 96); head(.path, L("Path"), nil)
-            }.frame(height: 34)
-            Rectangle().fill(W.line).frame(height: 1)
-            KeyScroll { ForEach(list, id: \.rowID) { row($0) } }
+            PageHeader(title: L("Details")) {
+                AdminButton(); RunButton(); EndButton()
+                Menu { ColumnChoices(layout: .details) } label: { Label(L("Columns"), systemImage: "rectangle.split.3x1") }
+                    .menuStyle(.button).buttonStyle(FluentButton()).fixedSize()
+            }
+            ColumnTable(layout: .details, headHeight: 34, sort: $sort, asc: $asc) { cols in
+                ForEach(list, id: \.rowID) { row($0, cols) }
+            }
         }
     }
 
-    private func row(_ p: Proc) -> some View {
+    @ViewBuilder private func text(_ c: Col, _ p: Proc) -> some View {
+        switch c {
+        case .pid: Text(String(p.pid))
+        case .status: Text(p.status.isEmpty ? L("Running") : p.status).foregroundStyle(W.dim)
+        case .user: Text(p.user)
+        case .cpu: Text(fmt(p.cpu * cpuFactor))
+        case .mem: Text(mb(p.mem))
+        case .threads: Text(p.threads.map(String.init) ?? "–")
+        case .disk: Text(mbs(p.disk))
+        case .net: Text(mbits(p.net))
+        case .gpu: Text(pct(p.gpu))
+        case .ports: Text(p.portText).help(p.ports == nil ? L("Ports of this process are visible only in administrator mode") : p.portText)
+        case .path: Text(p.path).foregroundStyle(W.dim).truncationMode(.middle).help(p.path)
+        case .name: HStack(spacing: 8) { ProcIcon(path: p.path); Text(p.name) }
+        }
+    }
+
+    private func row(_ p: Proc, _ cols: [ColW]) -> some View {
         HStack(spacing: 0) {
-            HStack(spacing: 8) { ProcIcon(path: p.path); Text(p.name); Spacer(minLength: 0) }.padding(.leading, 8).frame(width: 180)
-            Text(String(p.pid)).padding(.trailing, 8).frame(width: 68, alignment: .trailing)
-            Text(p.status.isEmpty ? L("Running") : p.status).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 112, alignment: .leading)
-            Text(p.user).padding(.leading, 8).frame(width: 104, alignment: .leading)
-            Text(fmt(p.cpu * cpuFactor)).padding(.trailing, 8).frame(width: 70, alignment: .trailing)
-            Text(mb(p.mem)).padding(.trailing, 8).frame(width: 92, alignment: .trailing)
-            Text(p.threads.map(String.init) ?? "–").padding(.trailing, 8).frame(width: 58, alignment: .trailing)
-            Text(p.portText).padding(.leading, 8).frame(width: 96, alignment: .leading)
-                .help(p.ports == nil ? L("Ports of this process are visible only in administrator mode") : p.portText)
-            Text(p.path).foregroundStyle(W.dim).truncationMode(.middle).padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading).help(p.path)
+            ForEach(cols) { c in
+                text(c.col, p).padding(c.col.right ? .trailing : .leading, 8).frame(width: c.w, alignment: c.col.right ? .trailing : .leading)
+            }
+            Spacer(minLength: 0)
         }
         .font(.system(size: 12)).monospacedDigit().lineLimit(1).frame(height: 26)
         .modifier(RowBG(selected: m.isSelected(RowKey(pid: p.pid, isGroup: false))))
