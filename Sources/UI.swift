@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Farby Windows 11 (Fluent)
+// MARK: - Colors, Windows 11 (Fluent)
 
 func dyn(_ light: UInt32, _ dark: UInt32, _ la: Double = 1, _ da: Double = 1) -> Color {
     func c(_ h: UInt32, _ a: Double) -> NSColor {
@@ -45,7 +45,7 @@ struct FluentButton: ButtonStyle {
     }
 }
 
-// MARK: - Kostra okna
+// MARK: - Window frame
 
 struct DragArea: NSViewRepresentable {
     final class V: NSView {
@@ -80,15 +80,15 @@ struct TitleBar: View {
             DragArea()
             HStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 20, height: 20)
-                Text("Správca úloh").font(.system(size: 12))
+                Text("ProcGlance").font(.system(size: 12))
                 Spacer()
             }.padding(.leading, 15).allowsHitTesting(false)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(W.dim)
-                TextField("Zadajte názov, používateľa alebo PID", text: $m.search)
+                TextField(L("Type a name, user or PID to search"), text: $m.search)
                     .textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
                 if !m.search.isEmpty {
-                    Button { m.search = "" } label: { Image(systemName: "xmark").font(.system(size: 10)) }.buttonStyle(.plain).accessibilityLabel("Vymazať hľadanie")
+                    Button { m.search = "" } label: { Image(systemName: "xmark").font(.system(size: 10)) }.buttonStyle(.plain).accessibilityLabel(L("Clear search"))
                 }
             }
             .padding(.horizontal, 10).frame(width: 360, height: 32)
@@ -97,9 +97,9 @@ struct TitleBar: View {
             .overlay(alignment: .bottom) { Rectangle().fill(focused ? W.accent : W.dim.opacity(0.5)).frame(height: focused ? 2 : 1).padding(.horizontal, 2) }
             HStack(spacing: 0) {
                 Spacer()
-                CaptionButton(icon: "minus", label: "Minimalizovať") { NSApp.keyWindow?.miniaturize(nil) }
-                CaptionButton(icon: "square", label: "Maximalizovať") { NSApp.keyWindow?.zoom(nil) }
-                CaptionButton(icon: "xmark", label: "Zavrieť", close: true) { NSApp.keyWindow?.close() }
+                CaptionButton(icon: "minus", label: L("Minimize")) { NSApp.keyWindow?.miniaturize(nil) }
+                CaptionButton(icon: "square", label: L("Maximize")) { NSApp.keyWindow?.zoom(nil) }
+                CaptionButton(icon: "xmark", label: L("Close"), close: true) { NSApp.keyWindow?.close() }
             }
         }
         .frame(height: 48)
@@ -137,7 +137,7 @@ struct RootView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Button { withAnimation(.easeOut(duration: 0.15)) { navOpen.toggle() } } label: {
                         Image(systemName: "line.3.horizontal").font(.system(size: 15)).frame(width: 40, height: 36).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel("Navigácia")
+                    }.buttonStyle(.plain).accessibilityLabel(L("Navigation"))
                     ForEach(Page.allCases.filter { $0 != .settings }) { NavItem(page: $0, open: navOpen) }
                     Spacer()
                     NavItem(page: .settings, open: navOpen)
@@ -167,14 +167,14 @@ struct RootView: View {
             Button("OK") {}
         } message: { Text(m.notice?.text ?? "") }
         .confirmationDialog(killTitle, isPresented: Binding(get: { m.pendingKill != nil }, set: { if !$0 { m.pendingKill = nil } }), presenting: m.pendingKill) { k in
-            Button(k.force ? "Vynútiť ukončenie" : "Ukončiť", role: .destructive) { m.perform(k) }
-            Button("Zrušiť", role: .cancel) {}
+            Button(k.force ? L("Force quit") : L("End"), role: .destructive) { m.perform(k) }
+            Button(L("Cancel"), role: .cancel) {}
         } message: { k in
-            Text([k.force ? "Neuložené dáta sa stratia." + (k.targets.count > 1 ? " Ukončí sa \(k.targets.count) procesov, ktoré k úlohe patria." : "") : "",
-                  k.system ? "Ide o proces systému macOS. Jeho ukončenie môže spôsobiť nestabilitu alebo odhlásenie." : ""].filter { !$0.isEmpty }.joined(separator: " "))
+            Text([k.force ? L("Unsaved data will be lost.") + (k.targets.count > 1 ? " " + L("This ends all \(String(k.targets.count)) processes that belong to the task.") : "") : "",
+                  k.system ? L("This is a macOS system process. Ending it may cause instability or log you out.") : ""].filter { !$0.isEmpty }.joined(separator: " "))
         }
     }
-    private var killTitle: String { m.pendingKill.map { ($0.force ? "Vynútiť ukončenie: " : "Ukončiť úlohu: ") + $0.name + "?" } ?? "" }
+    private var killTitle: String { m.pendingKill.map { $0.force ? L("Force quit \($0.name)?") : L("End \($0.name)?") } ?? "" }
 }
 
 struct RunSheet: View {
@@ -182,17 +182,17 @@ struct RunSheet: View {
     @AppStorage("lastRun") private var text = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Vytvoriť novú úlohu").font(.system(size: 18, weight: .semibold))
-            Text("Zadaj názov aplikácie, priečinok, webovú adresu alebo príkaz a macOS ho otvorí.").font(.system(size: 13)).foregroundStyle(W.dim)
-            HStack { Text("Otvoriť:"); TextField("napr. Safari", text: $text).textFieldStyle(.roundedBorder).onSubmit(go) }
+            Text(L("Create new task")).font(.system(size: 18, weight: .semibold))
+            Text(L("Type the name of an app, folder, web address or command, and macOS will open it.")).font(.system(size: 13)).foregroundStyle(W.dim)
+            HStack { Text(L("Open:")); TextField(L("e.g. Safari"), text: $text).textFieldStyle(.roundedBorder).onSubmit(go) }
             HStack {
                 Spacer()
-                Button("Prehľadávať…") {
+                Button(L("Browse…")) {
                     let p = NSOpenPanel()
                     p.directoryURL = URL(fileURLWithPath: "/Applications")
                     if p.runModal() == .OK, let u = p.url { text = u.path }
                 }.buttonStyle(FluentButton())
-                Button("Zrušiť") { m.showRun = false }.buttonStyle(FluentButton()).keyboardShortcut(.cancelAction)
+                Button(L("Cancel")) { m.showRun = false }.buttonStyle(FluentButton()).keyboardShortcut(.cancelAction)
                 Button("OK", action: go).buttonStyle(FluentButton(primary: true)).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }.padding(22).frame(width: 470).background(W.panel)
@@ -217,29 +217,29 @@ struct PageHeader<C: View>: View {
 
 struct RunButton: View {
     @EnvironmentObject var m: Model
-    var body: some View { Button { m.showRun = true } label: { Label("Spustiť novú úlohu", systemImage: "plus.square.on.square") }.buttonStyle(FluentButton()) }
+    var body: some View { Button { m.showRun = true } label: { Label(L("Run new task"), systemImage: "plus.square.on.square") }.buttonStyle(FluentButton()) }
 }
 
 struct AdminButton: View {
     @EnvironmentObject var m: Model
     var body: some View {
         Button { m.toggleAdmin() } label: {
-            Label(m.admin ? "Správca zapnutý" : "Režim správcu", systemImage: m.admin ? "checkmark.shield.fill" : "shield")
+            Label(m.admin ? L("Administrator on") : L("Administrator mode"), systemImage: m.admin ? "checkmark.shield.fill" : "shield")
         }
         .buttonStyle(FluentButton()).disabled(m.unlocking)
-        .help(m.admin ? "Vypnúť režim správcu" : "Presné údaje a ukončovanie systémových procesov (vyžiada heslo)")
+        .help(m.admin ? L("Turn off administrator mode") : L("Full details and control of system processes (asks for your password)"))
     }
 }
 
 struct EndButton: View {
     @EnvironmentObject var m: Model
     var body: some View {
-        Button { m.endSelected() } label: { Label("Ukončiť úlohu", systemImage: "nosign") }
+        Button { m.endSelected() } label: { Label(L("End task"), systemImage: "nosign") }
             .buttonStyle(FluentButton()).disabled(m.selectionName == nil)
     }
 }
 
-// MARK: - Spoločné prvky tabuliek
+// MARK: - Shared table parts
 
 struct ProcIcon: View {
     var path: String
@@ -289,7 +289,7 @@ struct HeatCell: View {
     }
 }
 
-/// Sýtosť podfarbenia bunky podľa zaťaženia (0–1).
+/// Opacity of the cell tint for a load of 0–1.
 func heat(_ x: Double) -> Double { x <= 0 ? 0.05 : x < 0.02 ? 0.09 : x < 0.1 ? 0.18 : x < 0.3 ? 0.3 : x < 0.6 ? 0.42 : 0.6 }
 
 struct ProcMenu: View {
@@ -297,16 +297,16 @@ struct ProcMenu: View {
     var proc: Proc
     var group: ProcGroup? = nil
     var body: some View {
-        Button("Ukončiť úlohu") { if let group { m.end(group: group, force: false) } else { m.end(proc: proc, force: false) } }
-        Button("Vynútiť ukončenie") { if let group { m.end(group: group, force: true) } else { m.end(proc: proc, force: true) } }
+        Button(L("End task")) { if let group { m.end(group: group, force: false) } else { m.end(proc: proc, force: false) } }
+        Button(L("Force quit")) { if let group { m.end(group: group, force: true) } else { m.end(proc: proc, force: true) } }
         Divider()
-        Button(proc.efficiency ? "Vypnúť režim efektivity" : "Režim efektivity") { m.toggleEfficiency(group?.members ?? [proc]) }
-        if group == nil { Button(proc.suspended ? "Pokračovať v procese" : "Pozastaviť proces") { m.signal(proc, proc.suspended ? SIGCONT : SIGSTOP) } }
+        Button(proc.efficiency ? L("Turn off efficiency mode") : L("Efficiency mode")) { m.toggleEfficiency(group?.members ?? [proc]) }
+        if group == nil { Button(proc.suspended ? L("Resume process") : L("Suspend process")) { m.signal(proc, proc.suspended ? SIGCONT : SIGSTOP) } }
         Divider()
-        Button("Prejsť na podrobnosti") { m.search = ""; m.select(proc: proc.pid); m.page = .details }
-        Button("Otvoriť umiestnenie súboru") { m.reveal(proc.path) }.disabled(proc.path.isEmpty)
-        Button("Vyhľadať online") { m.searchOnline(proc.name) }
-        Button("Kopírovať cestu") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(proc.path, forType: .string) }.disabled(proc.path.isEmpty)
+        Button(L("Go to details")) { m.search = ""; m.select(proc: proc.pid); m.page = .details }
+        Button(L("Open file location")) { m.reveal(proc.path) }.disabled(proc.path.isEmpty)
+        Button(L("Search online")) { m.searchOnline(proc.name) }
+        Button(L("Copy path")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(proc.path, forType: .string) }.disabled(proc.path.isEmpty)
     }
 }
 

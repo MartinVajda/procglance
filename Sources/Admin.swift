@@ -3,9 +3,9 @@ import Darwin
 import Foundation
 import LocalAuthentication
 
-// Režim správcu. Appka otvorí súkromný socket a cez systémové okno macOS spustí svoju kópiu
-// ako root. Tá sa pripojí späť a skončí spolu s appkou. Smer spojenia (root → appka) znamená,
-// že pomocníkovi nemôže posielať príkazy žiadny iný program.
+// Administrator mode. The app opens a private socket and, after the user authenticates, starts a copy
+// of itself as root. The copy connects back and exits together with the app. Because root connects to
+// the app and not the other way round, no other program can send commands to the helper.
 
 struct AdminRow { var cpu: Double; var disk: UInt64; var mem: UInt64; var threads: Int; var efficiency: Bool }
 
@@ -51,7 +51,7 @@ private func address(_ path: String) -> sockaddr_un? {
     return a
 }
 
-// MARK: - Strana s právami správcu
+// MARK: - Root side
 
 enum AdminHelper {
     static func main(_ args: [String]) -> Never {
@@ -68,7 +68,7 @@ enum AdminHelper {
         exit(0)
     }
 
-    /// Pozná iba tri príkazy: S (vzorka), K (signál), E (režim efektivity).
+    /// Knows only three commands: S (sample), K (signal), E (efficiency mode).
     static func serve(_ fd: Int32) {
         var tb = mach_timebase_info_data_t()
         mach_timebase_info(&tb)
@@ -109,7 +109,7 @@ enum AdminHelper {
     }
 }
 
-// MARK: - Strana appky
+// MARK: - App side
 
 final class AdminClient {
     static let shared = AdminClient()
@@ -146,7 +146,7 @@ final class AdminClient {
         return nil
     }
 
-    /// Vráti errno (0 = úspech), alebo nil, ak pomocník nebeží.
+    /// Returns errno (0 = success), or nil when the helper is not running.
     func command(_ c: String, _ pid: pid_t, _ start: Double, _ v: Int32) -> Int32? {
         lock.lock(); defer { lock.unlock() }
         guard fd >= 0, let reader else { return nil }
@@ -154,36 +154,36 @@ final class AdminClient {
         return Int32(l.dropFirst(2))
     }
 
-    /// Overí používateľa a spustí pomocníka. Volať mimo hlavného vlákna.
-    /// Odtlačok sa použije, keď je povolený a dostupný, inak systémové okno s heslom.
-    /// Vráti text chyby, "" pri zrušení, nil pri úspechu.
+    /// Authenticates the user and starts the helper. Call off the main thread.
+    /// Uses Touch ID when sudo allows it and the sensor is available, otherwise the macOS password dialog.
+    /// Returns an error text, "" when cancelled, nil on success.
     func unlock() -> String? {
-        guard let exe = Bundle.main.executablePath, let data = FileManager.default.contents(atPath: exe) else { return "Nenašiel sa súbor aplikácie." }
+        guard let exe = Bundle.main.executablePath, let data = FileManager.default.contents(atPath: exe) else { return L("The app file was not found.") }
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         var tmpl = Array((NSTemporaryDirectory() + "su.XXXXXX").utf8CString)
         guard mkdtemp(&tmpl) != nil else { return String(cString: strerror(errno)) }
         let dir = String(cString: tmpl), path = dir + "/s"
         defer { try? FileManager.default.removeItem(atPath: dir) }
-        guard var a = address(path) else { return "Cesta k dočasnému priečinku je príliš dlhá." }
+        guard var a = address(path) else { return L("The path to the temporary folder is too long.") }
         let l = socket(AF_UNIX, SOCK_STREAM, 0)
         defer { close(l) }
         let bound = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(l, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
         guard bound == 0, listen(l, 4) == 0 else { return String(cString: strerror(errno)) }
 
-        // Root spúšťa vlastnú kópiu s overeným odtlačkom, nie súbor, ktorý by sa dal medzitým vymeniť.
+        // Root runs its own copy with a verified hash, not a file that could be swapped in the meantime.
         let sh = """
-        set -e; trap '' HUP; T=$(/usr/bin/mktemp -d /private/var/root/spravca.XXXXXX); /bin/cp "$1" "$T/SpravcaUloh-pomocnik"; \
-        [ "$(/usr/bin/shasum -a 256 "$T/SpravcaUloh-pomocnik" | /usr/bin/cut -d' ' -f1)" = "$2" ] || { /bin/rm -rf "$T"; exit 9; }; \
-        ( "$T/SpravcaUloh-pomocnik" --helper "$3" "$4" "$5"; /bin/rm -rf "$T" ) >/dev/null 2>&1 </dev/null &
+        set -e; trap '' HUP; T=$(/usr/bin/mktemp -d /private/var/root/procglance.XXXXXX); /bin/cp "$1" "$T/ProcGlance-helper"; \
+        [ "$(/usr/bin/shasum -a 256 "$T/ProcGlance-helper" | /usr/bin/cut -d' ' -f1)" = "$2" ] || { /bin/rm -rf "$T"; exit 9; }; \
+        ( "$T/ProcGlance-helper" --helper "$3" "$4" "$5"; /bin/rm -rf "$T" ) >/dev/null 2>&1 </dev/null &
         """
         let args = [exe, hash, path, String(getuid()), String(getpid())]
         var started = false
         if TouchID.ready {
-            // -k: vždy nové overenie. Bez terminálu sudo heslo nepýta, pri neúspechu hneď skončí a nasleduje okno s heslom.
+            // -k: always authenticate again. Without a terminal sudo cannot ask for a password, so on failure it exits and the password dialog follows.
             started = runTool("/usr/bin/sudo", ["-k", "/bin/sh", "-c", sh, "sh"] + args).code == 0
         }
         if !started, let e = runAsAdmin(sh, args,
-                                        prompt: "Správca úloh chce čítať údaje systémových procesov a ukončovať ich.") { return e }
+                                        prompt: L("ProcGlance wants to read system process details and end system processes.")) { return e }
 
         let end = Date().addingTimeInterval(10)
         while Date() < end {
@@ -194,11 +194,11 @@ final class AdminClient {
             if c >= 0, getpeereid(c, &u, &g) == 0, u == 0 { attach(c); return nil }
             if c >= 0 { close(c) }
         }
-        return "Pomocník sa nepripojil."
+        return L("The helper did not connect.")
     }
 }
 
-/// Spustí skript s právami správcu cez okno macOS s heslom. Vráti text chyby, "" pri zrušení, nil pri úspechu.
+/// Runs a script as root through the macOS password dialog. Returns an error text, "" when cancelled, nil on success.
 func runAsAdmin(_ sh: String, _ args: [String], prompt: String) -> String? {
     let script = """
     on run argv
@@ -216,11 +216,11 @@ func runAsAdmin(_ sh: String, _ args: [String], prompt: String) -> String? {
 
 // MARK: - Touch ID
 
-/// Ak má používateľ Touch ID pre sudo už povolené (pam_tid.so v /etc/pam.d/sudo_local), appka ho využije.
-/// Sama nič nenastavuje: macOS tento súbor chráni aj pred rootom spusteným z appky.
+/// If the user already allows Touch ID for sudo (pam_tid.so in /etc/pam.d/sudo_local), the app uses it.
+/// It never changes that setting: macOS protects the file even from root started by an app.
 enum TouchID {
     static let file = "/etc/pam.d/sudo_local"
-    /// Snímač je práve použiteľný (nie pri zavretom veku alebo zablokovaní).
+    /// The sensor can be used right now (not with the lid closed or when locked out).
     static var available: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     static var enabled: Bool {
         ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").components(separatedBy: "\n")
@@ -229,7 +229,7 @@ enum TouchID {
     static var ready: Bool { enabled && available }
 }
 
-// MARK: - Test bez práv správcu
+// MARK: - Self-test without root
 
 func adminSelfTest() {
     signal(SIGPIPE, SIG_IGN)
@@ -239,7 +239,7 @@ func adminSelfTest() {
     Thread.detachNewThread { AdminHelper.serve(far); close(far) }
     let c = AdminClient()
     c.attach(s[0])
-    func check(_ n: String, _ ok: Bool) { print((ok ? "OK    " : "CHYBA ") + n) }
+    func check(_ n: String, _ ok: Bool) { print((ok ? "OK    " : "FAIL  ") + n) }
     func spawn() -> (Process, pid_t, Double) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sleep"); p.arguments = ["60"]
@@ -248,20 +248,20 @@ func adminSelfTest() {
     }
     let t = Date()
     let r = c.sample() ?? [:]
-    print("riadkov \(r.count), \(Int(Date().timeIntervalSince(t) * 1000)) ms")
-    check("vzorka obsahuje túto appku", (r[getpid()]?.mem ?? 0) > 0)
+    print("rows \(r.count), \(Int(Date().timeIntervalSince(t) * 1000)) ms")
+    check("sample contains this app", (r[getpid()]?.mem ?? 0) > 0)
     let (p, pid, st) = spawn()
-    check("zlý čas spustenia sa odmietne", c.command("K", pid, st + 1, SIGKILL) == ESRCH && p.isRunning)
-    check("launchd sa odmietne", c.command("K", 1, currentStart(1) ?? 0, SIGTERM) == EPERM)
-    check("kernel_task sa odmietne", c.command("K", 0, 0, SIGTERM) == EPERM)
-    check("nepovolený signál sa odmietne", c.command("K", pid, st, SIGHUP) == EINVAL && p.isRunning)
-    check("režim efektivity", c.command("E", pid, st, 1) == 0 && c.sample()?[pid]?.efficiency == true)
-    check("ukončenie", c.command("K", pid, st, SIGTERM) == 0)
+    check("wrong start time is refused", c.command("K", pid, st + 1, SIGKILL) == ESRCH && p.isRunning)
+    check("launchd is refused", c.command("K", 1, currentStart(1) ?? 0, SIGTERM) == EPERM)
+    check("kernel_task is refused", c.command("K", 0, 0, SIGTERM) == EPERM)
+    check("signal outside the allowlist is refused", c.command("K", pid, st, SIGHUP) == EINVAL && p.isRunning)
+    check("efficiency mode", c.command("E", pid, st, 1) == 0 && c.sample()?[pid]?.efficiency == true)
+    check("ending a process", c.command("K", pid, st, SIGTERM) == 0)
     p.waitUntilExit()
-    check("proces naozaj skončil", p.terminationReason == .uncaughtSignal)
-    check("spojenie stále žije", c.sample() != nil)
+    check("the process really ended", p.terminationReason == .uncaughtSignal)
+    check("the connection is still alive", c.sample() != nil)
     c.disconnect()
-    check("po odpojení vracia nil", c.sample() == nil && !c.connected)
+    check("returns nil after disconnecting", c.sample() == nil && !c.connected)
 
-    print("Touch ID: dostupný \(TouchID.available), povolený v systéme \(TouchID.enabled)")
+    print("Touch ID: available \(TouchID.available), allowed for sudo \(TouchID.enabled)")
 }

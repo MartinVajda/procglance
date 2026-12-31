@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
-        window.title = "Správca úloh"
+        window.title = "ProcGlance"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = true }
@@ -56,12 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             main.addItem(i)
         }
         func item(_ t: String, _ a: Selector, _ k: String) -> NSMenuItem { NSMenuItem(title: t, action: a, keyEquivalent: k) }
-        add("Správca úloh", [item("Skryť Správcu úloh", #selector(NSApplication.hide(_:)), "h"),
-                             item("Ukončiť Správcu úloh", #selector(NSApplication.terminate(_:)), "q")])
-        add("Upraviť", [item("Vystrihnúť", #selector(NSText.cut(_:)), "x"), item("Kopírovať", #selector(NSText.copy(_:)), "c"),
-                        item("Prilepiť", #selector(NSText.paste(_:)), "v"), item("Vybrať všetko", #selector(NSText.selectAll(_:)), "a")])
-        add("Okno", [item("Minimalizovať", #selector(NSWindow.performMiniaturize(_:)), "m"),
-                     item("Zavrieť", #selector(NSWindow.performClose(_:)), "w")])
+        add("ProcGlance", [item(L("Hide ProcGlance"), #selector(NSApplication.hide(_:)), "h"),
+                             item(L("Quit ProcGlance"), #selector(NSApplication.terminate(_:)), "q")])
+        add(L("Edit"), [item(L("Cut"), #selector(NSText.cut(_:)), "x"), item(L("Copy"), #selector(NSText.copy(_:)), "c"),
+                        item(L("Paste"), #selector(NSText.paste(_:)), "v"), item(L("Select All"), #selector(NSText.selectAll(_:)), "a")])
+        add(L("Window"), [item(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"),
+                     item(L("Close"), #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = main
     }
 }
@@ -79,7 +79,7 @@ struct Main {
         withExtendedLifetime(d) { app.run() }
     }
 
-    /// Textový výpis nameraných hodnôt na kontrolu oproti iným nástrojom.
+    /// Prints the measured values so they can be compared with other tools.
     static func dump() {
         let s = Sampler()
         s.nettop.start()
@@ -89,13 +89,13 @@ struct Main {
         Thread.sleep(forTimeInterval: 5)
         let t0 = Date()
         let r = s.sample(apps: apps)
-        print("vzorka trvala \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+        print("sample took \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         s.nettop.stop()
-        print("CPU \(fmt(r.cpu)) % (user \(fmt(r.cpuUser)), sys \(fmt(r.cpuSystem))), súčet procesov \(fmt(r.procs.reduce(0) { $0 + $1.cpu })) %, vlákna \(r.threads)")
-        print("RAM \(gb(r.mem.used)) / \(gb(r.mem.total)), app \(gb(r.mem.app)), wired \(gb(r.mem.wired)), komp. \(gb(r.mem.compressed)), cache \(gb(r.mem.cached)), swap \(gb(r.mem.swapUsed)), tlak \(r.mem.pressure)")
-        for d in r.disks { print("Disk \(d.id) \(d.model) \(gbDec(d.size)) ssd=\(d.ssd) aktívny \(fmt(d.active)) % r \(rate(d.read)) w \(rate(d.write))") }
-        for n in r.nets { print("Sieť \(n.id) \(n.name) \(n.ipv4 == "" ? "bez IP" : "má IP") ↓\(bits(n.down)) ↑\(bits(n.up))") }
-        print("GPU \(r.gpu.util) % jadrá \(r.gpu.cores) pamäť \(gb(r.gpu.mem))")
+        print("CPU \(fmt(r.cpu)) % (user \(fmt(r.cpuUser)), sys \(fmt(r.cpuSystem))), sum of processes \(fmt(r.procs.reduce(0) { $0 + $1.cpu })) %, threads \(r.threads)")
+        print("RAM \(gb(r.mem.used)) / \(gb(r.mem.total)), app \(gb(r.mem.app)), wired \(gb(r.mem.wired)), compressed \(gb(r.mem.compressed)), cache \(gb(r.mem.cached)), swap \(gb(r.mem.swapUsed)), pressure \(r.mem.pressure)")
+        for d in r.disks { print("Disk \(d.id) \(d.model) \(gbDec(d.size)) ssd=\(d.ssd) active \(fmt(d.active)) % r \(rate(d.read)) w \(rate(d.write))") }
+        for n in r.nets { print("Network \(n.id) \(n.name) \(n.ipv4 == "" ? "no IP" : "has IP") ↓\(bits(n.down)) ↑\(bits(n.up))") }
+        print("GPU \(r.gpu.util) % cores \(r.gpu.cores) memory \(gb(r.gpu.mem))")
         for c in Category.allCases {
             let g = r.groups.filter { $0.category == c }.sorted { $0.mem > $1.mem }
             print("== \(c.title) (\(g.count))")

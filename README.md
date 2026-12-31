@@ -1,51 +1,60 @@
-# Správca úloh pre macOS
+# ProcGlance
 
-Natívny správca procesov pre macOS (SwiftUI) vo vzhľade Správcu úloh z Windows 11.
+**See what your Mac is really doing.**
 
-- **Procesy**: aplikácie, procesy na pozadí a systémové procesy, zoskupené podľa aplikácie; CPU, pamäť, disk, sieť a GPU
-- **Výkon**: grafy procesora (aj po jadrách), pamäte, diskov, siete a GPU
-- **Aplikácie pri spustení**, **Používatelia**, **Podrobnosti**, **Služby** (launchd)
-- ukončenie úlohy, vynútené ukončenie, pozastavenie, režim efektivity
-- svetlý a tmavý motív, rozhranie v slovenčine
+A fast, native task manager for macOS with a familiar Windows 11-style layout. Free and open source.
 
-Pri triedení podľa názvu sú procesy v skupinách, pri triedení podľa záťaže v jednom zozname od najťažšieho.
+![Processes page](docs/processes.jpg)
 
-## Zostavenie
+![Performance page in dark mode](docs/performance-dark.jpg)
 
-Treba macOS 14 alebo novší a Command Line Tools (`xcode-select --install`). Xcode netreba.
+## Features
+
+- **Processes**: CPU, memory, disk, network and GPU for every app, with helper processes grouped under the app they belong to. Sort by any resource to bring the heaviest processes to the top.
+- **Performance**: live graphs for the CPU (overall or per core), memory, disks, network and GPU.
+- **Startup apps, Users, Details and Services** pages, including launchd agents and services.
+- **Control**: end, force quit, suspend or resume a process, or move it to efficiency mode.
+- **Administrator mode** (optional): full details for system processes, including `kernel_task`.
+- Light and dark theme. English and Slovak.
+- No account and no tracking.
+
+## Install
+
+Requires macOS 14 or later, on Apple silicon or Intel.
+
+1. Download the `.dmg` from [Releases](https://github.com/MartinVajda/procglance/releases).
+2. Open it and drag **ProcGlance** to **Applications**.
+3. Open ProcGlance. It is not notarized by Apple yet, so macOS blocks the first launch. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+## Administrator mode
+
+Without administrator rights, macOS does not show `kernel_task`, or the exact memory, disk and thread values of processes owned by other users. **Administrator mode** asks for your password and starts a helper with root rights.
+
+- You type the password into the macOS dialog. The app never sees it.
+- Nothing is installed permanently. A temporary copy of the helper in `/private/var/root` is deleted when the app quits.
+- The helper talks to the app over a private socket, both sides verify each other, and it accepts only three commands: measure, signal a process, and set efficiency mode.
+- If you already allow Touch ID for `sudo`, ProcGlance uses it instead of the password.
+
+## Good to know
+
+- 100% CPU means the whole processor, as in Windows. Activity Monitor counts 100% per core, so its numbers are higher.
+- Without administrator mode, memory of other users' processes is approximate and their disk activity is not shown.
+- Search online opens a Google search for the process name, only when you click it.
+
+## Build from source
+
+You need the Command Line Tools (`xcode-select --install`). Xcode is not required. The script uses the macOS 26 SDK when it is installed; with SDK 27 you need full Xcode.
 
 ```bash
-./build.sh
-open "build/Správca úloh.app"
+./build.sh          # app for this Mac, in build/
+./build.sh --dmg    # universal app in a disk image
+build/ProcGlance.app/Contents/MacOS/ProcGlance --selftest
 ```
 
-Skript používa SDK macOS 26, ak je nainštalované. SDK 27 potrebuje na zostavenie SwiftUI plný Xcode.
+## Translations
 
-## Režim správcu
+English texts are the keys in the source code. To add a language, copy `Resources/sk.lproj` to `Resources/<language>.lproj`, translate the right-hand side and open a pull request.
 
-Bez práv správcu macOS neposkytne údaje o `kernel_task` ani presnú pamäť, disk a vlákna cudzích procesov.
-Tlačidlo **Režim správcu** vyžiada overenie v systémovom okne a spustí pomocníka s právami roota.
+## License
 
-- Appka heslo nikdy nevidí, zadáva sa do okna macOS.
-- Netreba nič nastavovať. Kto má Touch ID pre `sudo` už povolené, overí sa odtlačkom, inak sa použije okno s heslom.
-- Nič sa natrvalo neinštaluje. Dočasná kópia v `/private/var/root` sa zmaže, keď pomocník skončí spolu s appkou.
-- Pomocník sa pripája k appke cez súkromný socket, obe strany si overia druhú a prijíma iba tri príkazy: meranie, signál procesu a režim efektivity.
-
-## Obmedzenia
-
-- 100 % CPU znamená celý procesor (ako vo Windows), nie jedno jadro ako v Monitore aktivity.
-- Bez režimu správcu je pamäť cudzích procesov približná (RSS) a ich disk sa nezobrazuje.
-- Appka nie je notarizovaná, je určená na vlastné zostavenie.
-
-## Kontrola
-
-```bash
-"build/Správca úloh.app/Contents/MacOS/SpravcaUloh" --selftest   # komunikácia a poistky pomocníka
-"build/Správca úloh.app/Contents/MacOS/SpravcaUloh" --dump       # textový výpis meraní
-```
-
-## Licencia
-
-[MIT](LICENSE)
-
-Windows je ochranná známka spoločnosti Microsoft. Projekt s ňou nie je nijako spojený.
+[MIT](LICENSE). Windows is a trademark of Microsoft. ProcGlance is not affiliated with Microsoft or Apple.

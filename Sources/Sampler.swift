@@ -3,7 +3,7 @@ import Darwin
 import IOKit
 import SystemConfiguration
 
-// MARK: - Dátové typy
+// MARK: - Data types
 
 struct Proc: Identifiable {
     var pid: pid_t
@@ -16,25 +16,25 @@ struct Proc: Identifiable {
     var suspended = false
     var zombie = false
     var efficiency = false
-    var cpu = 0.0            // % z celého procesora (0–100), rovnako ako vo Windows
+    var cpu = 0.0            // % of the whole CPU (0–100), as in Windows
     var mem: UInt64 = 0
     var disk = 0.0           // B/s
     var net = 0.0            // B/s
     var gpu = 0.0            // %
-    var threads: Int? = nil  // iba pre vlastné procesy
+    var threads: Int? = nil  // own processes only, unless in administrator mode
     var leader: pid_t = 0
     var id: pid_t { pid }
 
-    var status: String { zombie ? "Zombie" : suspended ? "Pozastavené" : efficiency ? "Režim efektivity" : "" }
+    var status: String { zombie ? "Zombie" : suspended ? L("Suspended") : efficiency ? L("Efficiency mode") : "" }
 }
 
 enum Category: Int, CaseIterable {
     case app, background, system
     var title: String {
         switch self {
-        case .app: return "Aplikácie"
-        case .background: return "Procesy na pozadí"
-        case .system: return "Procesy systému macOS"
+        case .app: return L("Apps")
+        case .background: return L("Background processes")
+        case .system: return L("macOS processes")
         }
     }
 }
@@ -43,7 +43,7 @@ struct ProcGroup: Identifiable {
     var leader: Proc
     var name: String
     var category: Category
-    var members: [Proc]      // vrátane vedúceho procesu
+    var members: [Proc]      // including the leader
     var cpu = 0.0, disk = 0.0, net = 0.0, gpu = 0.0
     var mem: UInt64 = 0
     var id: pid_t { leader.pid }
@@ -58,7 +58,7 @@ struct MemInfo {
 }
 
 struct DiskInfo: Identifiable {
-    var id: String           // BSD názov, napr. disk0
+    var id: String           // BSD name, e.g. disk0
     var model = "", size: UInt64 = 0, ssd = false
     var active = 0.0, read = 0.0, write = 0.0
 }
@@ -85,7 +85,7 @@ struct Snapshot {
     var gpu = GpuInfo()
 }
 
-// MARK: - Pomocné funkcie
+// MARK: - Helpers
 
 func sysctlString(_ n: String) -> String? {
     var size = 0
@@ -132,19 +132,19 @@ private func startTime(_ k: kinfo_proc) -> Double {
     return Double(t.tv_sec) + Double(t.tv_usec) / 1e6
 }
 
-/// Čas spustenia procesu; slúži na overenie, že PID medzitým nedostal iný proces.
+/// Start time of a process, used to verify that the PID was not reused.
 func currentStart(_ pid: pid_t) -> Double? {
     guard let k = kinfoList([CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]).first(where: { $0.kp_proc.p_pid == pid }) else { return nil }
     return startTime(k)
 }
 
-// MARK: - Sieť podľa procesov (nettop)
+// MARK: - Network per process (nettop)
 
 final class NetTop {
     private let lock = NSLock()
     private var process: Process?
-    // nettop číta klávesy zo vstupu a keď je zavretý (/dev/null), točí sa naprázdno na 130 % CPU.
-    // Dostane preto otvorenú rúru. Keď appka akokoľvek skončí, rúra sa zavrie a shell nettop hneď ukončí.
+    // nettop reads keys from stdin, and with a closed one (/dev/null) it spins at 130% CPU.
+    // So it gets an open pipe. However the app ends, the pipe closes and the shell kills nettop at once.
     private let input = Pipe()
     private var pending = Data()
     private var last: [pid_t: UInt64] = [:]
@@ -201,7 +201,7 @@ final class NetTop {
     }
 }
 
-// MARK: - Zber dát
+// MARK: - Sampling
 
 final class Sampler {
     private struct Prev { var start: Double; var cpu: Double; var disk: UInt64; var hasDisk: Bool }
@@ -218,6 +218,8 @@ final class Sampler {
     private var ifNames: [String: String] = [:]
     private var ifNamesAge = 0
     let nettop = NetTop()
+    /// For screenshots: shows only processes that ship with macOS.
+    private let demo = CommandLine.arguments.contains("--demo")
 
     private typealias RespFn = @convention(c) (pid_t) -> pid_t
     private let responsible: RespFn? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
@@ -244,7 +246,7 @@ final class Sampler {
         return s
     }
 
-    // Cudzie procesy (root a pod.) sú bez admin práv čitateľné len cez ps.
+    // Without root, processes of other users can only be read through ps.
     private func psTable() -> [pid_t: (rss: UInt64, cpu: Double)] {
         var r: [pid_t: (rss: UInt64, cpu: Double)] = [:]
         for line in runTool("/bin/ps", ["-axo", "pid=,rss=,time="]).out.split(separator: "\n") {
@@ -321,7 +323,7 @@ final class Sampler {
             }
             out.append(p)
         }
-        if let a = admin?[0] {      // jadro vidí iba správca
+        if let a = admin?[0] {      // only root can see the kernel
             var p = Proc(pid: 0, ppid: 0, uid: 0, user: "root", name: "kernel_task", path: "", start: 0)
             p.mem = a.mem; p.threads = a.threads
             if dt > 0, let old = prev[0] {
@@ -349,6 +351,7 @@ final class Sampler {
         }
         return members.compactMap { lead, list in
             guard let l = list.first(where: { $0.pid == lead }) ?? list.first else { return nil }
+            if demo, !l.path.hasPrefix("/System/"), !l.path.hasPrefix("/usr/") { return nil }
             let cat: Category
             if apps[lead] != nil { cat = .app }
             else if l.pid == 0 || ["/System/", "/usr/libexec/", "/usr/sbin/", "/usr/bin/", "/sbin/", "/Library/Apple/"].contains(where: l.path.hasPrefix) { cat = .system }
@@ -372,7 +375,7 @@ final class Sampler {
         return n
     }
 
-    // MARK: Procesor
+    // MARK: CPU
 
     private func sampleCPU(_ s: inout Snapshot) {
         var count: natural_t = 0, infoCount: mach_msg_type_number_t = 0
@@ -408,7 +411,7 @@ final class Sampler {
         getloadavg(&s.load, 3)
     }
 
-    // MARK: Pamäť
+    // MARK: Memory
 
     private func sampleMemory(_ s: inout Snapshot) {
         var vm = vm_statistics64()
@@ -499,7 +502,7 @@ final class Sampler {
         return times
     }
 
-    // MARK: Sieť
+    // MARK: Network
 
     private func sampleNets(_ s: inout Snapshot, _ dt: Double) {
         if ifNamesAge % 30 == 0 {
@@ -562,14 +565,14 @@ final class Sampler {
     }
 }
 
-/// Režim efektivity. getpriority() pre cudzí proces vracia vždy 0, stav je v príznakoch procesu.
+/// Efficiency mode. getpriority() always returns 0 for another process, so read the process flags.
 func isBackground(_ pid: pid_t) -> Bool {
     var b = proc_bsdinfo()
     let n = Int32(MemoryLayout<proc_bsdinfo>.size)
     return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &b, n) == n && b.pbi_flags & 0x18000 != 0   // PROC_FLAG_DARWINBG | PROC_FLAG_EXT_DARWINBG
 }
 
-/// Najbližší nadradený balík .app pre cestu k spustiteľnému súboru.
+/// The nearest enclosing .app bundle of an executable path.
 func appBundle(_ path: String) -> String? {
     guard let r = path.range(of: ".app/", options: .backwards) else { return nil }
     return String(path[..<r.lowerBound]) + ".app"

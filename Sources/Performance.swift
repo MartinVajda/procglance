@@ -38,7 +38,7 @@ struct Graph: View {
     }
 }
 
-/// Najbližšia „pekná“ horná hranica osi.
+/// The nearest round upper limit for an axis.
 func niceMax(_ v: Double, floor: Double) -> Double {
     let x = Swift.max(v, floor)
     let e = pow(10, Foundation.floor(log10(x)))
@@ -68,9 +68,9 @@ struct PerformancePage: View {
     @AppStorage("perCore") private var perCore = false
 
     private struct Info {
-        static let chip = sysctlString("machdep.cpu.brand_string") ?? "Procesor"
+        static let chip = sysctlString("machdep.cpu.brand_string") ?? L("CPU")
         static let levels: [(name: String, cores: Int, l2: Int)] = (0..<(sysctlInt("hw.nperflevels") ?? 0)).map {
-            (sysctlString("hw.perflevel\($0).name") ?? "Úroveň \($0)", sysctlInt("hw.perflevel\($0).physicalcpu") ?? 0, sysctlInt("hw.perflevel\($0).l2cachesize") ?? 0)
+            (sysctlString("hw.perflevel\($0).name") ?? "\($0)", sysctlInt("hw.perflevel\($0).physicalcpu") ?? 0, sysctlInt("hw.perflevel\($0).l2cachesize") ?? 0)
         }
         static let boot: Date = {
             var t = timeval(); var n = MemoryLayout<timeval>.size
@@ -84,25 +84,25 @@ struct PerformancePage: View {
     var body: some View {
         let s = m.snap
         VStack(spacing: 0) {
-            PageHeader(title: "Výkon") {
+            PageHeader(title: L("Performance")) {
                 RunButton()
                 if item == "cpu" {
-                    Button { perCore.toggle() } label: { Label(perCore ? "Celkové využitie" : "Logické procesory", systemImage: "square.grid.3x3") }.buttonStyle(FluentButton())
+                    Button { perCore.toggle() } label: { Label(perCore ? L("Overall utilization") : L("Logical processors"), systemImage: "square.grid.3x3") }.buttonStyle(FluentButton())
                 }
             }
             HStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: 2) {
-                        side("cpu", "Procesor", "\(fmt(s.cpu, 0)) %", h("cpu"), W.cpu)
-                        side("mem", "Pamäť", "\(gb(s.mem.used))/\(gb(s.mem.total, 0)) (\(fmt(s.mem.percent, 0)) %)", h("mem"), W.mem)
+                        side("cpu", L("CPU"), "\(fmt(s.cpu, 0))\(pc)", h("cpu"), W.cpu)
+                        side("mem", L("Memory"), "\(gb(s.mem.used))/\(gb(s.mem.total, 0)) (\(fmt(s.mem.percent, 0))\(pc))", h("mem"), W.mem)
                         ForEach(Array(s.disks.enumerated()), id: \.element.id) { i, d in
-                            side("disk.\(d.id)", "Disk \(i)", "\(d.ssd ? "SSD" : "Disk")\n\(fmt(d.active, 0)) %", h("disk.\(d.id)"), W.disk)
+                            side("disk.\(d.id)", "Disk \(i)", "\(d.ssd ? "SSD" : "Disk")\n\(fmt(d.active, 0))\(pc)", h("disk.\(d.id)"), W.disk)
                         }
                         ForEach(s.nets) { n in
                             let a = h("down.\(n.id)"), b = h("up.\(n.id)")
-                            side("net.\(n.id)", n.name, "O: \(bits(n.up))\nP: \(bits(n.down))", a, W.net, second: b, max: niceMax((a + b).max() ?? 0, floor: 12_500))
+                            side("net.\(n.id)", n.name, L("S: \(bits(n.up))") + "\n" + L("R: \(bits(n.down))"), a, W.net, second: b, max: niceMax((a + b).max() ?? 0, floor: 12_500))
                         }
-                        side("gpu", "GPU 0", "\(Info.chip)\n\(fmt(s.gpu.util, 0)) %", h("gpu"), W.gpu)
+                        side("gpu", "GPU 0", "\(Info.chip)\n\(fmt(s.gpu.util, 0))\(pc)", h("gpu"), W.gpu)
                     }.padding(8)
                 }.frame(width: 236)
                 ScrollView { detail(s).padding(.horizontal, 22).padding(.vertical, 14) }.frame(maxWidth: .infinity)
@@ -140,7 +140,7 @@ struct PerformancePage: View {
 
     private var axis: String {
         let i = UserDefaults.standard.object(forKey: "interval") as? Double ?? 1
-        return i > 0 ? "\(Int(Double(Model.points - 1) * i)) sekúnd" : "Pozastavené"
+        return i > 0 ? L("\(String(Int(Double(Model.points - 1) * i))) seconds") : L("Paused")
     }
 
     private func props(_ rows: [(String, String)]) -> some View {
@@ -159,13 +159,13 @@ struct PerformancePage: View {
 
     private func cpu(_ s: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            title("Procesor", Info.chip)
-            caption(perCore ? "Využitie jednotlivých jadier (%)" : "% využitia", "100 %")
+            title(L("CPU"), Info.chip)
+            caption(perCore ? L("Utilization per core (%)") : L("% Utilization"), "100\(pc)")
             if perCore {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                     ForEach(s.cores.indices, id: \.self) { i in
                         Graph(values: h("core\(i)"), color: W.cpu).frame(height: 96)
-                            .overlay(alignment: .topLeading) { Text("Jadro \(i) · \(fmt(s.cores[i], 0)) %").font(.system(size: 10)).foregroundStyle(W.dim).padding(4) }
+                            .overlay(alignment: .topLeading) { Text(L("Core \(String(i))") + " · \(fmt(s.cores[i], 0))\(pc)").font(.system(size: 10)).foregroundStyle(W.dim).padding(4) }
                     }
                 }
             } else { Graph(values: h("cpu"), color: W.cpu).frame(height: 290) }
@@ -173,21 +173,21 @@ struct PerformancePage: View {
             HStack(alignment: .top, spacing: 40) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 26) {
-                        Stat(label: "Využitie", value: "\(fmt(s.cpu, 0)) %")
-                        Stat(label: "Používateľ", value: "\(fmt(s.cpuUser, 0)) %")
-                        Stat(label: "Systém", value: "\(fmt(s.cpuSystem, 0)) %")
+                        Stat(label: L("Utilization"), value: "\(fmt(s.cpu, 0))\(pc)")
+                        Stat(label: L("User"), value: "\(fmt(s.cpuUser, 0))\(pc)")
+                        Stat(label: L("System"), value: "\(fmt(s.cpuSystem, 0))\(pc)")
                     }
                     HStack(spacing: 26) {
-                        Stat(label: "Procesy", value: "\(s.procs.count)")
-                        Stat(label: "Vlákna", value: "\(s.threads)")
-                        Stat(label: "Priem. záťaž", value: fmt(s.load[0], 2))
+                        Stat(label: L("Processes"), value: "\(s.procs.count)")
+                        Stat(label: L("Threads"), value: "\(s.threads)")
+                        Stat(label: L("Load average"), value: fmt(s.load[0], 2))
                     }
-                    TimelineView(.periodic(from: .now, by: 1)) { t in Stat(label: "Čas prevádzky", value: uptime(t.date)) }
+                    TimelineView(.periodic(from: .now, by: 1)) { t in Stat(label: L("Up time"), value: uptime(t.date)) }
                 }
-                props([("Jadrá", "\(s.cores.count)")]
-                      + Info.levels.map { ("Jadrá \($0.name)", "\($0.cores)") }
-                      + Info.levels.filter { $0.l2 > 0 }.map { ("L2 cache \($0.name)", "\($0.l2 / 1_048_576) MB") }
-                      + [("Virtualizácia", sysctlInt32("kern.hv_support") == 1 ? "Podporovaná" : "Nepodporovaná")])
+                props([(L("Cores"), "\(s.cores.count)")]
+                      + Info.levels.map { (L("\($0.name) cores"), "\($0.cores)") }
+                      + Info.levels.filter { $0.l2 > 0 }.map { (L("L2 cache, \($0.name)"), "\($0.l2 / 1_048_576) MB") }
+                      + [(L("Virtualization"), sysctlInt32("kern.hv_support") == 1 ? L("Supported") : L("Not supported"))])
             }.padding(.top, 10)
         }
     }
@@ -205,13 +205,13 @@ struct PerformancePage: View {
 
     private func memory(_ s: Snapshot) -> some View {
         let x = s.mem
-        let parts: [(String, UInt64, Double)] = [("Aplikácie", x.app, 0.55), ("Systémová (wired)", x.wired, 0.38), ("Komprimovaná", x.compressed, 0.24), ("Vyrovnávacia", x.cached, 0.1), ("Voľná", x.free, 0)]
+        let parts: [(String, UInt64, Double)] = [(L("Apps"), x.app, 0.55), (L("Wired"), x.wired, 0.38), (L("Compressed"), x.compressed, 0.24), (L("Cached"), x.cached, 0.1), (L("Free"), x.free, 0)]
         return VStack(alignment: .leading, spacing: 5) {
-            title("Pamäť", gb(x.total, 0))
-            caption("Využitie pamäte", gb(x.total, 0))
+            title(L("Memory"), gb(x.total, 0))
+            caption(L("Memory usage"), gb(x.total, 0))
             Graph(values: h("mem"), color: W.mem).frame(height: 230)
             caption(axis, "0")
-            caption("Zloženie pamäte", "").padding(.top, 6)
+            caption(L("Memory composition"), "").padding(.top, 6)
             GeometryReader { g in
                 HStack(spacing: 0) {
                     ForEach(parts, id: \.0) { p in
@@ -221,12 +221,12 @@ struct PerformancePage: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(height: 48).background(W.card).clipped().overlay(Rectangle().stroke(W.mem.opacity(0.7)))
             HStack(spacing: 26) {
-                Stat(label: "Používa sa", value: gb(x.used))
-                Stat(label: "K dispozícii", value: gb(x.cached + x.free))
-                Stat(label: "Vyrovnávacia", value: gb(x.cached))
-                Stat(label: "Tlak na pamäť", value: x.pressure >= 4 ? "Kritický" : x.pressure == 2 ? "Zvýšený" : "Normálny")
+                Stat(label: L("In use"), value: gb(x.used))
+                Stat(label: L("Available"), value: gb(x.cached + x.free))
+                Stat(label: L("Cached"), value: gb(x.cached))
+                Stat(label: L("Memory pressure"), value: x.pressure >= 4 ? L("Critical") : x.pressure == 2 ? L("Elevated") : L("Normal"))
             }.padding(.top, 10)
-            props(parts.prefix(3).map { ($0.0, gb($0.1)) } + [("Odkladací priestor", "\(gb(x.swapUsed)) z \(gb(x.swapTotal))")]).padding(.top, 8)
+            props(parts.prefix(3).map { ($0.0, gb($0.1)) } + [(L("Swap"), L("\(gb(x.swapUsed)) of \(gb(x.swapTotal))"))]).padding(.top, 8)
         }
     }
 
@@ -237,21 +237,21 @@ struct PerformancePage: View {
         let vals = root ? try? URL(fileURLWithPath: "/System/Volumes/Data").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]) : nil
         return VStack(alignment: .leading, spacing: 5) {
             title("Disk (\(d.id))", d.model)
-            caption("Aktívny čas", "100 %")
+            caption(L("Active time"), "100\(pc)")
             Graph(values: h("disk.\(d.id)"), color: W.disk).frame(height: 200)
             caption(axis, "0")
-            caption("Prenosová rýchlosť disku", rate(top)).padding(.top, 6)
+            caption(L("Disk transfer rate"), rate(top)).padding(.top, 6)
             Graph(values: r, second: w, max: top, color: W.disk).frame(height: 100)
             caption(axis, "0")
             HStack(alignment: .top, spacing: 40) {
                 HStack(spacing: 26) {
-                    Stat(label: "Aktívny čas", value: "\(fmt(d.active, 0)) %")
-                    Stat(label: "Čítanie", value: rate(d.read), dashed: false, color: W.disk)
-                    Stat(label: "Zápis", value: rate(d.write), dashed: true, color: W.disk)
+                    Stat(label: L("Active time"), value: "\(fmt(d.active, 0))\(pc)")
+                    Stat(label: L("Read speed"), value: rate(d.read), dashed: false, color: W.disk)
+                    Stat(label: L("Write speed"), value: rate(d.write), dashed: true, color: W.disk)
                 }
-                props([("Kapacita", gbDec(d.size))]
-                      + (vals?.volumeAvailableCapacityForImportantUsage.map { [("Voľné miesto", gbDec(UInt64(max($0, 0))))] } ?? [])
-                      + [("Systémový disk", root ? "Áno" : "Nie"), ("Typ", d.ssd ? "SSD" : "Neuvedený")])
+                props([(L("Capacity"), gbDec(d.size))]
+                      + (vals?.volumeAvailableCapacityForImportantUsage.map { [(L("Free space"), gbDec(UInt64(max($0, 0))))] } ?? [])
+                      + [(L("System disk"), root ? L("Yes") : L("No")), (L("Type"), d.ssd ? "SSD" : L("Unknown"))])
             }.padding(.top, 10)
         }
     }
@@ -261,15 +261,15 @@ struct PerformancePage: View {
         let top = niceMax((a + b).max() ?? 0, floor: 12_500)
         return VStack(alignment: .leading, spacing: 5) {
             title(n.name, n.id)
-            caption("Priepustnosť", bits(top))
+            caption(L("Throughput"), bits(top))
             Graph(values: a, second: b, max: top, color: W.net).frame(height: 290)
             caption(axis, "0")
             HStack(alignment: .top, spacing: 40) {
                 HStack(spacing: 26) {
-                    Stat(label: "Odosielanie", value: bits(n.up), dashed: true, color: W.net)
-                    Stat(label: "Príjem", value: bits(n.down), dashed: false, color: W.net)
+                    Stat(label: L("Send"), value: bits(n.up), dashed: true, color: W.net)
+                    Stat(label: L("Receive"), value: bits(n.down), dashed: false, color: W.net)
                 }
-                props([("Rozhranie", n.id), ("Adresa IPv4", n.ipv4), ("Adresa IPv6", n.ipv6), ("Prijaté spolu", gb(n.totalIn)), ("Odoslané spolu", gb(n.totalOut))])
+                props([(L("Interface"), n.id), (L("IPv4 address"), n.ipv4), (L("IPv6 address"), n.ipv6), (L("Total received"), gb(n.totalIn)), (L("Total sent"), gb(n.totalOut))])
             }.padding(.top, 10)
         }
     }
@@ -277,19 +277,19 @@ struct PerformancePage: View {
     private func gpu(_ s: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             title("GPU", Info.chip)
-            caption("% využitia", "100 %")
+            caption(L("% Utilization"), "100\(pc)")
             Graph(values: h("gpu"), color: W.gpu).frame(height: 200)
             caption(axis, "0")
             HStack(spacing: 12) {
-                VStack(spacing: 4) { caption("Renderovanie", "\(fmt(s.gpu.renderer, 0)) %"); Graph(values: h("gpu.r"), color: W.gpu).frame(height: 90) }
-                VStack(spacing: 4) { caption("Geometria (tiler)", "\(fmt(s.gpu.tiler, 0)) %"); Graph(values: h("gpu.t"), color: W.gpu).frame(height: 90) }
+                VStack(spacing: 4) { caption(L("Renderer"), "\(fmt(s.gpu.renderer, 0))\(pc)"); Graph(values: h("gpu.r"), color: W.gpu).frame(height: 90) }
+                VStack(spacing: 4) { caption(L("Geometry (tiler)"), "\(fmt(s.gpu.tiler, 0))\(pc)"); Graph(values: h("gpu.t"), color: W.gpu).frame(height: 90) }
             }.padding(.top, 6)
             HStack(alignment: .top, spacing: 40) {
                 HStack(spacing: 26) {
-                    Stat(label: "Využitie", value: "\(fmt(s.gpu.util, 0)) %")
-                    Stat(label: "Zdieľaná pamäť GPU", value: gb(s.gpu.mem))
+                    Stat(label: L("Utilization"), value: "\(fmt(s.gpu.util, 0))\(pc)")
+                    Stat(label: L("Shared GPU memory"), value: gb(s.gpu.mem))
                 }
-                props([("Jadrá GPU", s.gpu.cores > 0 ? "\(s.gpu.cores)" : "–"), ("Typ pamäte", "Zjednotená s RAM")])
+                props([(L("GPU cores"), s.gpu.cores > 0 ? "\(s.gpu.cores)" : "–"), (L("Memory type"), L("Unified with RAM"))])
             }.padding(.top, 10)
         }
     }

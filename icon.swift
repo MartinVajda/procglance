@@ -1,5 +1,5 @@
 import AppKit
-// Vykreslí ikonu aplikácie do priečinka .iconset
+// Draws the app icon into an .iconset folder
 let dir = CommandLine.arguments[1]
 func c(_ h: Int, _ a: Double = 1) -> NSColor { NSColor(srgbRed: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255, alpha: a) }
 for (size, name) in [(16, "16x16"), (32, "16x16@2x"), (32, "32x32"), (64, "32x32@2x"), (128, "128x128"), (256, "128x128@2x"), (256, "256x256"), (512, "256x256@2x"), (512, "512x512"), (1024, "512x512@2x")] {

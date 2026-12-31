@@ -6,13 +6,13 @@ enum Page: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .processes: return "Procesy"
-        case .performance: return "Výkon"
-        case .startup: return "Aplikácie pri spustení"
-        case .users: return "Používatelia"
-        case .details: return "Podrobnosti"
-        case .services: return "Služby"
-        case .settings: return "Nastavenia"
+        case .processes: return L("Processes")
+        case .performance: return L("Performance")
+        case .startup: return L("Startup apps")
+        case .users: return L("Users")
+        case .details: return L("Details")
+        case .services: return L("Services")
+        case .settings: return L("Settings")
         }
     }
     var icon: String {
@@ -46,8 +46,8 @@ final class Model: ObservableObject {
     @Published var history: [String: [Double]] = [:]
     @Published var page: Page = .processes
     @Published var search = ""
-    @Published var selected: Set<pid_t> = []      // vybraný proces
-    @Published var selectedGroup: pid_t?           // vybraná celá skupina
+    @Published var selected: Set<pid_t> = []      // selected process
+    @Published var selectedGroup: pid_t?           // selected whole group
     @Published var notice: Notice?
     @Published var pendingKill: PendingKill?
     @Published var showRun = false
@@ -80,13 +80,13 @@ final class Model: ObservableObject {
             DispatchQueue.main.async {
                 self.unlocking = false
                 self.admin = e == nil
-                if let e, !e.isEmpty { self.notice = Notice(title: "Režim správcu sa nezapol", text: e) }
+                if let e, !e.isEmpty { self.notice = Notice(title: L("Administrator mode was not turned on"), text: e) }
                 self.tick()
             }
         }
     }
 
-    /// Pošle signál; na cudzie procesy použije pomocníka, ak beží. Vráti errno.
+    /// Sends a signal; for processes of other users it goes through the helper if it runs. Returns errno.
     private func send(_ p: Proc, _ sig: Int32) -> Int32 {
         guard p.pid > 1 else { return EPERM }
         if kill(p.pid, sig) == 0 { return 0 }
@@ -96,7 +96,7 @@ final class Model: ObservableObject {
 
     private func reason(_ p: Proc, _ e: Int32) -> String {
         guard e == EPERM else { return String(cString: strerror(e)) }
-        return admin ? "macOS tento proces chráni aj pred správcom" : "proces patrí používateľovi \(p.user), zapni režim správcu"
+        return admin ? L("macOS protects this process even from administrators") : L("the process belongs to \(p.user); turn on administrator mode")
     }
 
     func reschedule() {
@@ -152,7 +152,7 @@ final class Model: ObservableObject {
         return i
     }
 
-    // MARK: Výber a akcie
+    // MARK: Selection and actions
 
     var selectionName: String? {
         if let g = selectedGroup { return snap.groups.first { $0.id == g }?.name }
@@ -168,7 +168,7 @@ final class Model: ObservableObject {
     }
 
     func end(group g: ProcGroup, force: Bool) {
-        // Slušné ukončenie dostane len hlavný proces; pomocné procesy si zatvorí sám.
+        // Only the main process is asked to quit; it closes its own helpers.
         request(PendingKill(targets: force ? g.members : [g.leader], name: g.name, force: force, system: g.category == .system))
     }
 
@@ -179,23 +179,23 @@ final class Model: ObservableObject {
 
     private func request(_ k: PendingKill) {
         if k.targets.contains(where: { $0.pid <= 1 }) {
-            notice = Notice(title: "Proces sa nedá ukončiť", text: "\(k.name) je základ systému macOS. Bez neho by sa počítač zastavil.")
+            notice = Notice(title: L("This process can't be ended"), text: L("\(k.name) is a core part of macOS. Your Mac would stop without it."))
         } else if k.force || k.system { pendingKill = k } else { perform(k) }
     }
 
     func perform(_ k: PendingKill) {
         var failed: [String] = []
         for p in k.targets {
-            // Za PID sa medzitým mohol skryť iný proces.
+            // The PID may belong to a different process by now.
             guard let st = currentStart(p.pid), st == p.start else { continue }
             if !k.force, let a = NSRunningApplication(processIdentifier: p.pid), a.activationPolicy == .regular {
-                if !a.terminate() { failed.append("\(p.name): aplikácia žiadosť neprijala") }
+                if !a.terminate() { failed.append(L("\(p.name): the app did not accept the request")) }
             } else {
                 let e = send(p, k.force ? SIGKILL : SIGTERM)
                 if e != 0, e != ESRCH { failed.append("\(p.name) (PID \(p.pid)): " + reason(p, e)) }
             }
         }
-        if !failed.isEmpty { notice = Notice(title: "Úlohu sa nepodarilo ukončiť", text: failed.prefix(5).joined(separator: "\n")) }
+        if !failed.isEmpty { notice = Notice(title: L("The task could not be ended"), text: failed.prefix(5).joined(separator: "\n")) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.tick() }
     }
 
@@ -219,7 +219,7 @@ final class Model: ObservableObject {
     }
 
     private func fail(_ p: Proc, _ e: Int32) {
-        notice = Notice(title: "Akcia zlyhala", text: "\(p.name): \(reason(p, e)).")
+        notice = Notice(title: L("The action failed"), text: "\(p.name): \(reason(p, e)).")
     }
 
     func reveal(_ path: String) {
@@ -229,7 +229,7 @@ final class Model: ObservableObject {
 
     func searchOnline(_ name: String) {
         var c = URLComponents(string: "https://www.google.com/search")!
-        c.queryItems = [URLQueryItem(name: "q", value: "macOS proces \(name)")]
+        c.queryItems = [URLQueryItem(name: "q", value: "macOS process \(name)")]
         if let u = c.url { NSWorkspace.shared.open(u) }
     }
 
@@ -250,22 +250,25 @@ final class Model: ObservableObject {
                     p.standardError = FileHandle.nullDevice
                     p.terminationHandler = { q in
                         guard q.terminationStatus == 127 else { return }
-                        DispatchQueue.main.async { self.notice = Notice(title: "Nenašlo sa", text: "Aplikácia ani príkaz „\(t)“ neexistuje. Skontroluj názov.") }
+                        DispatchQueue.main.async { self.notice = Notice(title: L("Not found"), text: L("There is no app or command named “\(t)”. Check the name.")) }
                     }
                     try? p.run()
                     return
                 }
             }
-            if r.code != 0 { DispatchQueue.main.async { self.notice = Notice(title: "Nepodarilo sa otvoriť", text: r.out) } }
+            if r.code != 0 { DispatchQueue.main.async { self.notice = Notice(title: L("Could not open"), text: r.out) } }
         }
     }
 }
 
-// MARK: - Formátovanie
+// MARK: - Formatting
 
-private let sk = Locale(identifier: "sk_SK")
-func fmt(_ v: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", locale: sk, v) }
-func pct(_ v: Double) -> String { (v < 0.05 ? "0" : fmt(v)) + " %" }
+/// Localized text. The English text is the key; translations are in Resources/<language>.lproj.
+func L(_ key: String.LocalizationValue) -> String { String(localized: key) }
+/// Percent sign, with a space before it where the language uses one.
+let pc = Bundle.main.preferredLocalizations.first == "en" ? "%" : "\u{a0}%"
+func fmt(_ v: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", locale: .current, v) }
+func pct(_ v: Double) -> String { (v < 0.05 ? "0" : fmt(v)) + pc }
 func mb(_ b: UInt64) -> String { fmt(Double(b) / 1_048_576) + " MB" }
 func gb(_ b: UInt64, _ d: Int = 1) -> String { fmt(Double(b) / 1_073_741_824, d) + " GB" }
 func gbDec(_ b: UInt64) -> String { fmt(Double(b) / 1e9, 0) + " GB" }

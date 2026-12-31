@@ -48,7 +48,7 @@ struct ProcessesPage: View {
                 return [.group(g)] + g.members.sorted { $0.pid == g.id ? $1.pid != g.id : ($1.pid != g.id && ($0.name, $0.pid) < ($1.name, $1.pid)) }.map { .child($0) }
             }
         }
-        // Pri triedení podľa záťaže jeden zoznam, aby boli najťažšie procesy hore bez ohľadu na typ.
+        // Sorting by load uses one flat list, so the heaviest processes come first whatever their type.
         guard grouped, sort == .name || sort == .status else { return expand(all) }
         return Category.allCases.flatMap { c -> [Row] in
             let g = all.filter { $0.category == c }
@@ -69,29 +69,29 @@ struct ProcessesPage: View {
         let disk = s.disks.map(\.active).max() ?? 0
         let net = s.nets.reduce(0) { $0 + $1.down + $1.up }
         VStack(spacing: 0) {
-            PageHeader(title: "Procesy") {
+            PageHeader(title: L("Processes")) {
                 AdminButton()
                 RunButton()
                 EndButton()
-                Button { efficiency() } label: { Label("Režim efektivity", systemImage: "leaf") }
+                Button { efficiency() } label: { Label(L("Efficiency mode"), systemImage: "leaf") }
                     .buttonStyle(FluentButton()).disabled(m.selectionName == nil)
                 Menu {
-                    Toggle("Zoskupiť podľa typu", isOn: $grouped)
-                    Toggle("Pamäť v percentách", isOn: $memPercent)
+                    Toggle(L("Group by type"), isOn: $grouped)
+                    Toggle(L("Memory as percentage"), isOn: $memPercent)
                     Divider()
-                    Button("Rozbaliť všetko") { open = Set(s.groups.map(\.id)); closed = [] }
-                    Button("Zbaliť všetko") { open = [] }
-                } label: { Label("Zobraziť", systemImage: "list.bullet.indent") }
+                    Button(L("Expand all")) { open = Set(s.groups.map(\.id)); closed = [] }
+                    Button(L("Collapse all")) { open = [] }
+                } label: { Label(L("View"), systemImage: "list.bullet.indent") }
                     .menuStyle(.button).buttonStyle(FluentButton()).fixedSize()
             }
             HStack(spacing: 0) {
-                head(.name, "Názov", nil)
-                head(.status, "Stav", 120)
-                head(.cpu, "Procesor", 82, fmt(s.cpu, 0) + " %", heat(s.cpu / 100), right: true)
-                head(.mem, "Pamäť", 98, fmt(s.mem.percent, 0) + " %", heat(s.mem.percent / 100), right: true)
-                head(.disk, "Disk", 92, fmt(disk, 0) + " %", heat(disk / 100), right: true)
-                head(.net, "Sieť", 92, fmt(net * 8 / 1e6, 0) + " Mb/s", heat(net / 12_500_000), right: true)
-                head(.gpu, "GPU", 78, fmt(s.gpu.util, 0) + " %", heat(s.gpu.util / 100), right: true)
+                head(.name, L("Name"), nil)
+                head(.status, L("Status"), 120)
+                head(.cpu, L("CPU"), 82, fmt(s.cpu, 0) + pc, heat(s.cpu / 100), right: true)
+                head(.mem, L("Memory"), 98, fmt(s.mem.percent, 0) + pc, heat(s.mem.percent / 100), right: true)
+                head(.disk, "Disk", 92, fmt(disk, 0) + pc, heat(disk / 100), right: true)
+                head(.net, L("Network"), 92, fmt(net * 8 / 1e6, 0) + " Mb/s", heat(net / 12_500_000), right: true)
+                head(.gpu, "GPU", 78, fmt(s.gpu.util, 0) + pc, heat(s.gpu.util / 100), right: true)
             }.frame(height: 62)
             Rectangle().fill(W.line).frame(height: 1)
             ScrollView {
@@ -126,8 +126,8 @@ struct ProcessesPage: View {
     private func cells(_ status: String, _ cpu: Double, _ mem: UInt64, _ disk: Double, _ net: Double, _ gpu: Double) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 4) {
-                if status == "Režim efektivity" { Image(systemName: "leaf.fill").foregroundStyle(.green) }
-                if status == "Pozastavené" { Image(systemName: "pause.circle").foregroundStyle(.orange) }
+                if status == L("Efficiency mode") { Image(systemName: "leaf.fill").foregroundStyle(.green) }
+                if status == L("Suspended") { Image(systemName: "pause.circle").foregroundStyle(.orange) }
                 Text(status).lineLimit(1)
             }.font(.system(size: 11)).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 120, alignment: .leading)
             HeatCell(text: pct(cpu), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 82)
@@ -144,7 +144,7 @@ struct ProcessesPage: View {
                 if g.members.count > 1 {
                     Button { if open.remove(g.id) == nil { open.insert(g.id) } } label: {
                         Image(systemName: open.contains(g.id) ? "chevron.down" : "chevron.right").font(.system(size: 9)).frame(width: 20, height: 30).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel(open.contains(g.id) ? "Zbaliť" : "Rozbaliť")
+                    }.buttonStyle(.plain).accessibilityLabel(open.contains(g.id) ? L("Collapse") : L("Expand"))
                 } else { Color.clear.frame(width: 20, height: 1) }
                 ProcIcon(path: g.leader.path)
                 Text(g.name + (g.members.count > 1 ? " (\(g.members.count))" : "")).font(.system(size: 13)).lineLimit(1)
@@ -175,7 +175,7 @@ struct ProcessesPage: View {
     }
 }
 
-// MARK: - Podrobnosti
+// MARK: - Details
 
 struct DetailsPage: View {
     @EnvironmentObject var m: Model
@@ -208,11 +208,11 @@ struct DetailsPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: "Podrobnosti") { AdminButton(); RunButton(); EndButton() }
+            PageHeader(title: L("Details")) { AdminButton(); RunButton(); EndButton() }
             HStack(spacing: 0) {
-                head(.name, "Názov", 230); head(.pid, "PID", 68, right: true); head(.status, "Stav", 112)
-                head(.user, "Používateľ", 118); head(.cpu, "Procesor", 70, right: true); head(.mem, "Pamäť", 92, right: true)
-                head(.threads, "Vlákna", 58, right: true); head(.path, "Cesta", nil)
+                head(.name, L("Name"), 230); head(.pid, "PID", 68, right: true); head(.status, L("Status"), 112)
+                head(.user, L("User"), 118); head(.cpu, L("CPU"), 70, right: true); head(.mem, L("Memory"), 92, right: true)
+                head(.threads, L("Threads"), 58, right: true); head(.path, L("Path"), nil)
             }.frame(height: 34)
             Rectangle().fill(W.line).frame(height: 1)
             ScrollViewReader { sv in
@@ -228,7 +228,7 @@ struct DetailsPage: View {
         HStack(spacing: 0) {
             HStack(spacing: 8) { ProcIcon(path: p.path); Text(p.name); Spacer(minLength: 0) }.padding(.leading, 8).frame(width: 230)
             Text(String(p.pid)).padding(.trailing, 8).frame(width: 68, alignment: .trailing)
-            Text(p.status.isEmpty ? "Spustené" : p.status).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 112, alignment: .leading)
+            Text(p.status.isEmpty ? L("Running") : p.status).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 112, alignment: .leading)
             Text(p.user).padding(.leading, 8).frame(width: 118, alignment: .leading)
             Text(fmt(p.cpu)).padding(.trailing, 8).frame(width: 70, alignment: .trailing)
             Text(mb(p.mem)).padding(.trailing, 8).frame(width: 92, alignment: .trailing)
@@ -242,7 +242,7 @@ struct DetailsPage: View {
     }
 }
 
-// MARK: - Používatelia
+// MARK: - Users
 
 struct UsersPage: View {
     @EnvironmentObject var m: Model
@@ -251,13 +251,13 @@ struct UsersPage: View {
     var body: some View {
         let users = self.users
         VStack(spacing: 0) {
-            PageHeader(title: "Používatelia") { RunButton(); EndButton() }
+            PageHeader(title: L("Users")) { RunButton(); EndButton() }
             HStack(spacing: 0) {
-                HeadCell(title: "Používateľ", width: nil, active: false, asc: true) {}
-                HeadCell(title: "Procesor", width: 90, active: false, asc: true, right: true) {}
-                HeadCell(title: "Pamäť", width: 110, active: false, asc: true, right: true) {}
+                HeadCell(title: L("User"), width: nil, active: false, asc: true) {}
+                HeadCell(title: L("CPU"), width: 90, active: false, asc: true, right: true) {}
+                HeadCell(title: L("Memory"), width: 110, active: false, asc: true, right: true) {}
                 HeadCell(title: "Disk", width: 100, active: false, asc: true, right: true) {}
-                HeadCell(title: "Sieť", width: 100, active: false, asc: true, right: true) {}
+                HeadCell(title: L("Network"), width: 100, active: false, asc: true, right: true) {}
             }.frame(height: 34).allowsHitTesting(false)
             Rectangle().fill(W.line).frame(height: 1)
             ScrollView {
