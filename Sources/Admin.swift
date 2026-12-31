@@ -243,6 +243,7 @@ func adminSelfTest() {
     c.attach(s[0])
     func check(_ n: String, _ ok: Bool) { print((ok ? "OK    " : "FAIL  ") + n) }
     columnSelfTest(check)
+    windowSelfTest(check)
     func spawn() -> (Process, pid_t, Double) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sleep"); p.arguments = ["60"]

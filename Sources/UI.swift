@@ -50,7 +50,7 @@ struct FluentButton: ButtonStyle {
 struct DragArea: NSViewRepresentable {
     final class V: NSView {
         override func mouseDown(with e: NSEvent) {
-            if e.clickCount == 2 { window?.zoom(nil) } else { window?.performDrag(with: e) }
+            if e.clickCount == 2 { WindowSize.shared.toggle() } else { window?.performDrag(with: e) }
         }
     }
     func makeNSView(context: Context) -> V { V() }
@@ -74,6 +74,7 @@ struct CaptionButton: View {
 
 struct TitleBar: View {
     @EnvironmentObject var m: Model
+    @ObservedObject private var size = WindowSize.shared
     @FocusState private var focused: Bool
     var body: some View {
         ZStack {
@@ -97,9 +98,9 @@ struct TitleBar: View {
             .overlay(alignment: .bottom) { Rectangle().fill(focused ? W.accent : W.dim.opacity(0.5)).frame(height: focused ? 2 : 1).padding(.horizontal, 2) }
             HStack(spacing: 0) {
                 Spacer()
-                CaptionButton(icon: "minus", label: L("Minimize")) { NSApp.keyWindow?.miniaturize(nil) }
-                CaptionButton(icon: "square", label: L("Maximize")) { NSApp.keyWindow?.zoom(nil) }
-                CaptionButton(icon: "xmark", label: L("Close"), close: true) { NSApp.keyWindow?.close() }
+                CaptionButton(icon: "minus", label: L("Minimize")) { m.window?.miniaturize(nil) }
+                CaptionButton(icon: size.maximized ? "square.on.square" : "square", label: size.maximized ? L("Restore") : L("Maximize")) { size.toggle() }
+                CaptionButton(icon: "xmark", label: L("Close"), close: true) { m.window?.close() }
             }
         }
         .frame(height: 48)

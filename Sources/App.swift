@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let i = args.firstIndex(of: "--page"), i + 1 < args.count, let p = Page(rawValue: args[i + 1]) { Model.shared.page = p }
         else if let s = UserDefaults.standard.string(forKey: "startPage"), let p = Page(rawValue: s) { Model.shared.page = p }
 
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: WindowSize.normal),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = "ProcGlance"
@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.setFrameAutosaveName("main")
         applySettings()
         Model.shared.window = window
+        WindowSize.shared.attach(window)
         window.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async { self.window.makeFirstResponder(nil) }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
