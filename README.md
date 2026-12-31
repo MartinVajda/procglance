@@ -19,7 +19,7 @@ A fast, native task manager for macOS with a familiar Windows 11-style layout. F
 - **Administrator mode** (optional): disk activity and control of system processes.
 - **Menu bar** (optional, in Settings): CPU and memory load at a glance, with the heaviest processes one click away, and optionally the CPU temperature. With the window closed the app measures only the total load, and twice a minute the processes for the app history.
 - **Columns**: in Processes and Details, drag a header to move it, drag its right edge to resize it (double-click to restore), right-click to show or hide columns. The layout is remembered.
-- **New versions**: the app tells you when a newer release is out. You can turn this off in Settings.
+- **New versions**: the app tells you when a newer release is out and installs it with one click. You can turn the notice off in Settings.
 - Light and dark theme.
 - **15 languages**: English, Arabic, Bengali, Chinese (Simplified), Czech, French, German, Hindi, Indonesian, Japanese, Polish, Portuguese, Russian, Slovak and Spanish. The app follows the language of your Mac.
 - No account and no tracking.
@@ -64,6 +64,7 @@ Without administrator rights, macOS does not show the disk activity of processes
 - Without administrator mode, memory and threads of other users' processes and all `kernel_task` values refresh every 5 seconds, and disk activity of other users' processes is not shown.
 - Listening ports of other users' processes are visible only in administrator mode.
 - Once a day the app asks GitHub for the number of the latest release. It sends no data about you or your processes, and it never downloads or installs anything by itself. Turn off **Notify about new versions** in Settings to stop it.
+- **Update** downloads the new version from this repository and replaces the app only if the file is signed with the maintainer's key. If anything fails, your current version stays.
 - Temperature is the value of the hottest CPU or GPU sensor. It needs no administrator rights, and ProcGlance only reads the sensors, it never controls the fans. Apple does not document them, so on some Macs a value may be missing. Macs without a fan show no fan speed.
 - Search online opens a Google search for the process name, only when you click it.
 
@@ -74,6 +75,7 @@ You need the Command Line Tools (`xcode-select --install`). Xcode is not require
 ```bash
 ./build.sh          # app for this Mac, in build/
 ./build.sh --dmg    # universal app in a disk image
+./build.sh --release    # the same, signed for the built-in update (maintainer only)
 build/ProcGlance.app/Contents/MacOS/ProcGlance --selftest
 ```
 

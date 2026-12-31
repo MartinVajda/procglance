@@ -237,3 +237,8 @@
 "%@ RPM" = "%@ دورة/دقيقة";
 "CPU temperature in menu bar" = "حرارة المعالج في شريط القائمة";
 "The hottest sensor of the processor" = "أسخن مستشعر في المعالج";
+"Update" = "تحديث";
+"Updating…" = "جارٍ التحديث…";
+"What's new" = "ما الجديد";
+"The update failed" = "فشل التحديث";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "لم يتغير إصدارك الحالي. أعد المحاولة لاحقًا أو نزّل الإصدار الجديد من GitHub.";

@@ -237,3 +237,8 @@
 "%@ RPM" = "%@ RPM";
 "CPU temperature in menu bar" = "মেনু বারে CPU তাপমাত্রা";
 "The hottest sensor of the processor" = "প্রসেসরের সবচেয়ে গরম সেন্সর";
+"Update" = "আপডেট করুন";
+"Updating…" = "আপডেট হচ্ছে…";
+"What's new" = "নতুন কী আছে";
+"The update failed" = "আপডেট ব্যর্থ হয়েছে";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "আপনার বর্তমান সংস্করণ বদলানো হয়নি। পরে আবার চেষ্টা করুন বা GitHub থেকে নতুন সংস্করণ ডাউনলোড করুন।";

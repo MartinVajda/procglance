@@ -13,6 +13,7 @@ final class UpdateCheck: ObservableObject {
     enum Answer: Equatable { case version(String), noRelease, invalid }
 
     @Published private(set) var state = State.idle
+    @Published private(set) var updating = false
     @Published private(set) var available: String?          // newer version than this one
     @Published private var skipped = UserDefaults.standard.string(forKey: "skippedUpdate")
 
@@ -70,7 +71,25 @@ final class UpdateCheck: ObservableObject {
         UserDefaults.standard.set(skipped, forKey: "skippedUpdate")
     }
 
-    func download() { NSWorkspace.shared.open(Self.page) }
+    func openPage() { NSWorkspace.shared.open(Self.page) }
+
+    /// One click: installs the new version and opens it. Where that is not possible, opens the page with the download.
+    func update() {
+        guard let v = available, !updating else { return }
+        guard Installer.possible else { openPage(); return }
+        updating = true
+        Task { @MainActor in
+            do {
+                try await Installer.install(v)
+                Installer.relaunch()
+            } catch {
+                NSLog("ProcGlance update failed: %@", (error as? Installer.Failure)?.reason ?? error.localizedDescription)
+                updating = false
+                (NSApp.delegate as? AppDelegate)?.showWindow()
+                Model.shared.notice = Notice(title: L("The update failed"), text: L("Your current version was not changed. Try again later, or download the new version from GitHub."))
+            }
+        }
+    }
 
     static func isDue(last: Double, now: Double) -> Bool { last > now || now - last >= 86_400 }
 
@@ -98,6 +117,13 @@ final class UpdateCheck: ObservableObject {
     }
 }
 
+struct UpdateButton: View {
+    @ObservedObject private var u = UpdateCheck.shared
+    var body: some View {
+        Button(u.updating ? L("Updating…") : Installer.possible ? L("Update") : L("Download")) { u.update() }.disabled(u.updating)
+    }
+}
+
 /// Strip above the page that announces a new version.
 struct UpdateBanner: View {
     @ObservedObject private var u = UpdateCheck.shared
@@ -108,7 +134,8 @@ struct UpdateBanner: View {
                 Text(L("ProcGlance \(v) is available")).font(.system(size: 13, weight: .semibold))
                 Text(L("You have version \(UpdateCheck.current)")).font(.system(size: 12)).foregroundStyle(W.dim)
                 Spacer()
-                Button(L("Download")) { u.download() }.buttonStyle(FluentButton(primary: true))
+                Button(L("What's new")) { u.openPage() }.buttonStyle(FluentButton())
+                UpdateButton().buttonStyle(FluentButton(primary: true))
                 Button { u.skip() } label: { Image(systemName: "xmark").font(.system(size: 11)) }
                     .buttonStyle(FluentButton()).help(L("Hide until the next version")).accessibilityLabel(L("Hide until the next version"))
             }
@@ -128,7 +155,7 @@ struct UpdateRow: View {
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(W.accent)
                 Text(L("New version \(v)")).lineLimit(1)
                 Spacer(minLength: 4)
-                Button(L("Download")) { MenuBar.shared.close(); u.download() }.buttonStyle(FluentButton(primary: true))
+                UpdateButton().buttonStyle(FluentButton(primary: true))
             }.font(.system(size: 12))
             Divider()
         }

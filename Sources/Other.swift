@@ -239,7 +239,7 @@ struct SettingsPage: View {
                 }
                 card("arrow.down.circle", L("Notify about new versions"), updateText) {
                     HStack(spacing: 14) {
-                        if update.available != nil { Button(L("Download")) { update.download() } }
+                        if update.available != nil { UpdateButton() }
                         else { Button(L("Check now")) { update.check() }.disabled(update.state == .checking) }
                         Toggle(L("Notify about new versions"), isOn: $checkUpdates).toggleStyle(.switch)
                     }

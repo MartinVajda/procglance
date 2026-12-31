@@ -2,6 +2,8 @@
 # Builds ProcGlance.app. Command Line Tools are enough, Xcode is not needed.
 #   ./build.sh         for this Mac
 #   ./build.sh --dmg   universal app (Apple silicon + Intel) in a disk image
+#   ./build.sh --release   the same, signed with the update key (see update-key.swift);
+#                          upload both the .dmg and the .dmg.sig to the release, without the .sig the app can't update itself
 # Set SIGN_ID="Developer ID Application: …" to sign with your own certificate,
 # and NOTARY_PROFILE (see: xcrun notarytool store-credentials) to notarize the disk image.
 set -e
@@ -13,7 +15,7 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # In SDK 27 @State is a macro whose plugin ships only with full Xcode; SDK 26 does not need it.
 SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
 [[ -d $SDK ]] || SDK=$(xcrun --show-sdk-path)
-[[ $1 == --dmg ]] && ARCHS=(arm64 x86_64) || ARCHS=($(uname -m))
+[[ $1 == --dmg || $1 == --release ]] && ARCHS=(arm64 x86_64) || ARCHS=($(uname -m))
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$TMP/i.iconset"
@@ -50,7 +52,7 @@ SIGN=(codesign --force --options runtime --sign "$SIGN_ID")
 $SIGN "$APP"
 echo "Built $PWD/$APP ($(lipo -archs "$APP/Contents/MacOS/ProcGlance"))"
 
-if [[ $1 == --dmg ]]; then
+if [[ $1 == --dmg || $1 == --release ]]; then
   DMG="build/ProcGlance-$VERSION.dmg"
   mkdir "$TMP/dmg"
   cp -R "$APP" "$TMP/dmg/"
@@ -63,4 +65,8 @@ if [[ $1 == --dmg ]]; then
   fi
   echo "Built $PWD/$DMG"
   shasum -a 256 "$DMG"
+  if [[ $1 == --release ]]; then
+    swiftc -sdk "$SDK" update-key.swift -o "$TMP/key"
+    "$TMP/key" sign "$DMG"
+  fi
 fi

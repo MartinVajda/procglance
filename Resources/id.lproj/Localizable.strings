@@ -237,3 +237,8 @@
 "%@ RPM" = "%@ RPM";
 "CPU temperature in menu bar" = "Suhu CPU di bar menu";
 "The hottest sensor of the processor" = "Sensor terpanas pada prosesor";
+"Update" = "Perbarui";
+"Updating…" = "Memperbarui…";
+"What's new" = "Yang baru";
+"The update failed" = "Pembaruan gagal";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "Versi Anda saat ini tidak diubah. Coba lagi nanti, atau unduh versi baru dari GitHub.";

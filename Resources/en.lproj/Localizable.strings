@@ -269,3 +269,9 @@
 "%@ RPM" = "%@ RPM";
 "CPU temperature in menu bar" = "CPU temperature in menu bar";
 "The hottest sensor of the processor" = "The hottest sensor of the processor";
+/* Button that installs the new version */
+"Update" = "Update";
+"Updating…" = "Updating…";
+"What's new" = "What's new";
+"The update failed" = "The update failed";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "Your current version was not changed. Try again later, or download the new version from GitHub.";

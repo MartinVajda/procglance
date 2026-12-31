@@ -237,3 +237,8 @@
 "%@ RPM" = "%@ rpm";
 "CPU temperature in menu bar" = "メニューバーにCPU温度を表示";
 "The hottest sensor of the processor" = "プロセッサで最も高温のセンサー";
+"Update" = "アップデート";
+"Updating…" = "アップデート中…";
+"What's new" = "新機能";
+"The update failed" = "アップデートに失敗しました";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "現在のバージョンは変更されていません。あとでもう一度試すか、GitHubから新しいバージョンをダウンロードしてください。";

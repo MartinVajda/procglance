@@ -237,3 +237,8 @@
 "%@ RPM" = "%@ 转/分";
 "CPU temperature in menu bar" = "在菜单栏显示 CPU 温度";
 "The hottest sensor of the processor" = "处理器中温度最高的传感器";
+"Update" = "更新";
+"Updating…" = "正在更新…";
+"What's new" = "新功能";
+"The update failed" = "更新失败";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "你当前的版本未更改。请稍后再试，或从 GitHub 下载新版本。";

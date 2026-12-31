@@ -237,3 +237,8 @@
 "%@ RPM" = "%@ tr/min";
 "CPU temperature in menu bar" = "Température du processeur dans la barre des menus";
 "The hottest sensor of the processor" = "Le capteur le plus chaud du processeur";
+"Update" = "Mettre à jour";
+"Updating…" = "Mise à jour…";
+"What's new" = "Nouveautés";
+"The update failed" = "La mise à jour a échoué";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "Votre version actuelle n’a pas été modifiée. Réessayez plus tard ou téléchargez la nouvelle version depuis GitHub.";

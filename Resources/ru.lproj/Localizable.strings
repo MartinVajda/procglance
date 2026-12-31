@@ -237,3 +237,8 @@
 "%@ RPM" = "%@ об/мин";
 "CPU temperature in menu bar" = "Температура ЦП в строке меню";
 "The hottest sensor of the processor" = "Самый горячий датчик процессора";
+"Update" = "Обновить";
+"Updating…" = "Обновление…";
+"What's new" = "Что нового";
+"The update failed" = "Не удалось обновить";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "Текущая версия не изменена. Повторите попытку позже или загрузите новую версию с GitHub.";

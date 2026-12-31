@@ -237,3 +237,8 @@
 "%@ RPM" = "%@ ot./min";
 "CPU temperature in menu bar" = "Teplota CPU v lište";
 "The hottest sensor of the processor" = "Najteplejší senzor procesora";
+"Update" = "Aktualizovať";
+"Updating…" = "Aktualizujem…";
+"What's new" = "Čo je nové";
+"The update failed" = "Aktualizácia sa nepodarila";
+"Your current version was not changed. Try again later, or download the new version from GitHub." = "Tvoja súčasná verzia sa nezmenila. Skús to neskôr alebo si novú verziu stiahni z GitHubu.";
