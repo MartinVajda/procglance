@@ -1,0 +1,326 @@
+import SwiftUI
+
+enum Col: String { case name, status, cpu, mem, disk, net, gpu, pid, user, threads, path }
+
+struct ProcessesPage: View {
+    @EnvironmentObject var m: Model
+    @AppStorage("grouped") private var grouped = true
+    @AppStorage("memPercent") private var memPercent = false
+    @State private var sort = Col.name
+    @State private var asc = true
+    @State private var open: Set<pid_t> = []
+    @State private var closed: Set<Category> = []
+
+    private enum Row: Identifiable {
+        case header(Category, Int), group(ProcGroup), child(Proc)
+        var id: String {
+            switch self {
+            case .header(let c, _): return "h\(c.rawValue)"
+            case .group(let g): return "g\(g.id)"
+            case .child(let p): return "c\(p.pid)"
+            }
+        }
+    }
+
+    private func sorted(_ g: [ProcGroup]) -> [ProcGroup] {
+        g.sorted { a, b in
+            switch sort {
+            case .cpu where a.cpu != b.cpu: return order(a.cpu, b.cpu, asc)
+            case .mem where a.mem != b.mem: return order(a.mem, b.mem, asc)
+            case .disk where a.disk != b.disk: return order(a.disk, b.disk, asc)
+            case .net where a.net != b.net: return order(a.net, b.net, asc)
+            case .gpu where a.gpu != b.gpu: return order(a.gpu, b.gpu, asc)
+            case .status where a.leader.status != b.leader.status: return order(a.leader.status, b.leader.status, asc)
+            default:
+                let c = a.name.localizedStandardCompare(b.name)
+                if c == .orderedSame { return a.id < b.id }
+                return (c == .orderedAscending) == (sort == .name ? asc : true)
+            }
+        }
+    }
+
+    private var rows: [Row] {
+        let q = m.search
+        let all = m.snap.groups.filter { g in q.isEmpty || g.name.localizedStandardContains(q) || g.members.contains { $0.matches(q) } }
+        func expand(_ list: [ProcGroup]) -> [Row] {
+            sorted(list).flatMap { g -> [Row] in
+                guard g.members.count > 1, open.contains(g.id) else { return [.group(g)] }
+                return [.group(g)] + g.members.sorted { $0.pid == g.id ? $1.pid != g.id : ($1.pid != g.id && ($0.name, $0.pid) < ($1.name, $1.pid)) }.map { .child($0) }
+            }
+        }
+        // Pri triedení podľa záťaže jeden zoznam, aby boli najťažšie procesy hore bez ohľadu na typ.
+        guard grouped, sort == .name || sort == .status else { return expand(all) }
+        return Category.allCases.flatMap { c -> [Row] in
+            let g = all.filter { $0.category == c }
+            return g.isEmpty ? [] : [.header(c, g.count)] + (closed.contains(c) ? [] : expand(g))
+        }
+    }
+
+    private func head(_ c: Col, _ t: String, _ w: CGFloat?, _ big: String? = nil, _ h: Double = 0, right: Bool = false) -> some View {
+        HeadCell(title: t, width: w, active: sort == c, asc: asc, big: big, heat: h, right: right) {
+            if sort == c { asc.toggle() } else { sort = c; asc = c == .name || c == .status }
+        }
+    }
+
+    private func memText(_ b: UInt64) -> String { memPercent ? pct(Double(b) / Double(max(m.snap.mem.total, 1)) * 100) : mb(b) }
+
+    var body: some View {
+        let s = m.snap
+        let disk = s.disks.map(\.active).max() ?? 0
+        let net = s.nets.reduce(0) { $0 + $1.down + $1.up }
+        VStack(spacing: 0) {
+            PageHeader(title: "Procesy") {
+                AdminButton()
+                RunButton()
+                EndButton()
+                Button { efficiency() } label: { Label("Režim efektivity", systemImage: "leaf") }
+                    .buttonStyle(FluentButton()).disabled(m.selectionName == nil)
+                Menu {
+                    Toggle("Zoskupiť podľa typu", isOn: $grouped)
+                    Toggle("Pamäť v percentách", isOn: $memPercent)
+                    Divider()
+                    Button("Rozbaliť všetko") { open = Set(s.groups.map(\.id)); closed = [] }
+                    Button("Zbaliť všetko") { open = [] }
+                } label: { Label("Zobraziť", systemImage: "list.bullet.indent") }
+                    .menuStyle(.button).buttonStyle(FluentButton()).fixedSize()
+            }
+            HStack(spacing: 0) {
+                head(.name, "Názov", nil)
+                head(.status, "Stav", 120)
+                head(.cpu, "Procesor", 82, fmt(s.cpu, 0) + " %", heat(s.cpu / 100), right: true)
+                head(.mem, "Pamäť", 98, fmt(s.mem.percent, 0) + " %", heat(s.mem.percent / 100), right: true)
+                head(.disk, "Disk", 92, fmt(disk, 0) + " %", heat(disk / 100), right: true)
+                head(.net, "Sieť", 92, fmt(net * 8 / 1e6, 0) + " Mb/s", heat(net / 12_500_000), right: true)
+                head(.gpu, "GPU", 78, fmt(s.gpu.util, 0) + " %", heat(s.gpu.util / 100), right: true)
+            }.frame(height: 62)
+            Rectangle().fill(W.line).frame(height: 1)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(rows) { r in
+                        switch r {
+                        case .header(let c, let n): header(c, n)
+                        case .group(let g): groupRow(g)
+                        case .child(let p): childRow(p)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func efficiency() {
+        if let g = m.selectedGroup, let grp = m.snap.groups.first(where: { $0.id == g }) { m.toggleEfficiency(grp.members) }
+        else { m.toggleEfficiency(m.snap.procs.filter { m.selected.contains($0.pid) }) }
+    }
+
+    private func header(_ c: Category, _ n: Int) -> some View {
+        Button { if closed.remove(c) == nil { closed.insert(c) } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: closed.contains(c) ? "chevron.right" : "chevron.down").font(.system(size: 9)).frame(width: 12)
+                Text("\(c.title) (\(n))").font(.system(size: 13, weight: .semibold)).foregroundStyle(W.accent)
+                Spacer()
+            }.padding(.leading, 10).frame(height: 38).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func cells(_ status: String, _ cpu: Double, _ mem: UInt64, _ disk: Double, _ net: Double, _ gpu: Double) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                if status == "Režim efektivity" { Image(systemName: "leaf.fill").foregroundStyle(.green) }
+                if status == "Pozastavené" { Image(systemName: "pause.circle").foregroundStyle(.orange) }
+                Text(status).lineLimit(1)
+            }.font(.system(size: 11)).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 120, alignment: .leading)
+            HeatCell(text: pct(cpu), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 82)
+            HeatCell(text: memText(mem), level: heat(Double(mem) / Double(max(m.snap.mem.total, 1))), width: 98)
+            HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: 92)
+            HeatCell(text: mbits(net), level: heat(net * 8 < 50_000 ? 0 : net / 12_500_000), width: 92)
+            HeatCell(text: pct(gpu), level: heat(gpu < 0.05 ? 0 : gpu / 100), width: 78)
+        }
+    }
+
+    private func groupRow(_ g: ProcGroup) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if g.members.count > 1 {
+                    Button { if open.remove(g.id) == nil { open.insert(g.id) } } label: {
+                        Image(systemName: open.contains(g.id) ? "chevron.down" : "chevron.right").font(.system(size: 9)).frame(width: 20, height: 30).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(open.contains(g.id) ? "Zbaliť" : "Rozbaliť")
+                } else { Color.clear.frame(width: 20, height: 1) }
+                ProcIcon(path: g.leader.path)
+                Text(g.name + (g.members.count > 1 ? " (\(g.members.count))" : "")).font(.system(size: 13)).lineLimit(1)
+                Spacer(minLength: 0)
+            }.padding(.leading, 14).frame(maxWidth: .infinity)
+            cells(g.leader.status, g.cpu, g.mem, g.disk, g.net, g.gpu)
+        }
+        .frame(height: 30)
+        .modifier(RowBG(selected: m.selectedGroup == g.id))
+        .onTapGesture { m.select(group: g.id) }
+        .contextMenu { ProcMenu(proc: g.leader, group: g) }
+    }
+
+    private func childRow(_ p: Proc) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                ProcIcon(path: p.path)
+                Text(p.name).font(.system(size: 13)).lineLimit(1)
+                Text("\(String(p.pid))").font(.system(size: 11)).foregroundStyle(W.dim)
+                Spacer(minLength: 0)
+            }.padding(.leading, 64).frame(maxWidth: .infinity)
+            cells(p.status, p.cpu, p.mem, p.disk, p.net, p.gpu)
+        }
+        .frame(height: 30)
+        .modifier(RowBG(selected: m.selected.contains(p.pid)))
+        .onTapGesture { m.select(proc: p.pid) }
+        .contextMenu { ProcMenu(proc: p) }
+    }
+}
+
+// MARK: - Podrobnosti
+
+struct DetailsPage: View {
+    @EnvironmentObject var m: Model
+    @State private var sort = Col.name
+    @State private var asc = true
+
+    private var list: [Proc] {
+        m.snap.procs.filter { $0.matches(m.search) }.sorted { a, b in
+            switch sort {
+            case .pid: return order(a.pid, b.pid, asc)
+            case .cpu where a.cpu != b.cpu: return order(a.cpu, b.cpu, asc)
+            case .mem where a.mem != b.mem: return order(a.mem, b.mem, asc)
+            case .threads where a.threads != b.threads: return order(a.threads ?? -1, b.threads ?? -1, asc)
+            case .user where a.user != b.user: return order(a.user, b.user, asc)
+            case .status where a.status != b.status: return order(a.status, b.status, asc)
+            case .path where a.path != b.path: return order(a.path, b.path, asc)
+            default:
+                let c = a.name.localizedStandardCompare(b.name)
+                if c == .orderedSame { return a.pid < b.pid }
+                return (c == .orderedAscending) == (sort == .name ? asc : true)
+            }
+        }
+    }
+
+    private func head(_ c: Col, _ t: String, _ w: CGFloat?, right: Bool = false) -> some View {
+        HeadCell(title: t, width: w, active: sort == c, asc: asc, right: right) {
+            if sort == c { asc.toggle() } else { sort = c; asc = ![.cpu, .mem, .threads].contains(c) }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageHeader(title: "Podrobnosti") { AdminButton(); RunButton(); EndButton() }
+            HStack(spacing: 0) {
+                head(.name, "Názov", 230); head(.pid, "PID", 68, right: true); head(.status, "Stav", 112)
+                head(.user, "Používateľ", 118); head(.cpu, "Procesor", 70, right: true); head(.mem, "Pamäť", 92, right: true)
+                head(.threads, "Vlákna", 58, right: true); head(.path, "Cesta", nil)
+            }.frame(height: 34)
+            Rectangle().fill(W.line).frame(height: 1)
+            ScrollViewReader { sv in
+                ScrollView {
+                    LazyVStack(spacing: 0) { ForEach(list) { row($0) } }
+                }
+                .onAppear { if let p = m.selected.first { DispatchQueue.main.async { sv.scrollTo(p, anchor: .center) } } }
+            }
+        }
+    }
+
+    private func row(_ p: Proc) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) { ProcIcon(path: p.path); Text(p.name); Spacer(minLength: 0) }.padding(.leading, 8).frame(width: 230)
+            Text(String(p.pid)).padding(.trailing, 8).frame(width: 68, alignment: .trailing)
+            Text(p.status.isEmpty ? "Spustené" : p.status).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 112, alignment: .leading)
+            Text(p.user).padding(.leading, 8).frame(width: 118, alignment: .leading)
+            Text(fmt(p.cpu)).padding(.trailing, 8).frame(width: 70, alignment: .trailing)
+            Text(mb(p.mem)).padding(.trailing, 8).frame(width: 92, alignment: .trailing)
+            Text(p.threads.map(String.init) ?? "–").padding(.trailing, 8).frame(width: 58, alignment: .trailing)
+            Text(p.path).foregroundStyle(W.dim).truncationMode(.middle).padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading).help(p.path)
+        }
+        .font(.system(size: 12)).monospacedDigit().lineLimit(1).frame(height: 26)
+        .modifier(RowBG(selected: m.selected.contains(p.pid)))
+        .onTapGesture { m.select(proc: p.pid) }
+        .contextMenu { ProcMenu(proc: p) }
+    }
+}
+
+// MARK: - Používatelia
+
+struct UsersPage: View {
+    @EnvironmentObject var m: Model
+    @State private var open: Set<String> = []
+
+    var body: some View {
+        let users = self.users
+        VStack(spacing: 0) {
+            PageHeader(title: "Používatelia") { RunButton(); EndButton() }
+            HStack(spacing: 0) {
+                HeadCell(title: "Používateľ", width: nil, active: false, asc: true) {}
+                HeadCell(title: "Procesor", width: 90, active: false, asc: true, right: true) {}
+                HeadCell(title: "Pamäť", width: 110, active: false, asc: true, right: true) {}
+                HeadCell(title: "Disk", width: 100, active: false, asc: true, right: true) {}
+                HeadCell(title: "Sieť", width: 100, active: false, asc: true, right: true) {}
+            }.frame(height: 34).allowsHitTesting(false)
+            Rectangle().fill(W.line).frame(height: 1)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(users, id: \.name) { u in
+                        userRow(u)
+                        if open.contains(u.name) { ForEach(u.procs) { procRow($0) } }
+                    }
+                }
+            }
+        }
+    }
+
+    private struct User { var name: String; var procs: [Proc]; var cpu = 0.0, disk = 0.0, net = 0.0; var mem: UInt64 = 0 }
+
+    private var users: [User] {
+        var d: [String: User] = [:]
+        for p in m.snap.procs where p.matches(m.search) {
+            var u = d[p.user] ?? User(name: p.user, procs: [])
+            u.procs.append(p)
+            u.cpu += p.cpu; u.disk += p.disk; u.net += p.net; u.mem += p.mem
+            d[p.user] = u
+        }
+        return d.values.map { u in
+            var u = u
+            u.procs.sort { (a: Proc, b: Proc) -> Bool in
+                let c = a.name.localizedStandardCompare(b.name)
+                return c == .orderedSame ? a.pid < b.pid : c == .orderedAscending
+            }
+            return u
+        }.sorted { (a: User, b: User) -> Bool in a.mem == b.mem ? a.name < b.name : a.mem > b.mem }
+    }
+
+    private func userRow(_ u: User) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: open.contains(u.name) ? "chevron.down" : "chevron.right").font(.system(size: 9)).frame(width: 12)
+                Image(systemName: u.name.hasPrefix("_") || u.name == "root" ? "gearshape" : "person.crop.circle").foregroundStyle(W.accent)
+                Text("\(u.name) (\(u.procs.count))").font(.system(size: 13))
+                Spacer(minLength: 0)
+            }.padding(.leading, 12).frame(maxWidth: .infinity)
+            cells(u.cpu, u.mem, u.disk, u.net)
+        }
+        .frame(height: 30).modifier(RowBG(selected: false))
+        .onTapGesture { if open.remove(u.name) == nil { open.insert(u.name) } }
+    }
+
+    private func procRow(_ p: Proc) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) { ProcIcon(path: p.path); Text(p.name).font(.system(size: 13)).lineLimit(1); Spacer(minLength: 0) }
+                .padding(.leading, 56).frame(maxWidth: .infinity)
+            cells(p.cpu, p.mem, p.disk, p.net)
+        }
+        .frame(height: 30).modifier(RowBG(selected: m.selected.contains(p.pid)))
+        .onTapGesture { m.select(proc: p.pid) }.contextMenu { ProcMenu(proc: p) }
+    }
+
+    private func cells(_ cpu: Double, _ mem: UInt64, _ disk: Double, _ net: Double) -> some View {
+        HStack(spacing: 0) {
+            HeatCell(text: pct(cpu), level: heat(cpu < 0.05 ? 0 : cpu / 100), width: 90)
+            HeatCell(text: mb(mem), level: heat(Double(mem) / Double(max(m.snap.mem.total, 1))), width: 110)
+            HeatCell(text: mbs(disk), level: heat(disk < 52_000 ? 0 : disk / 200_000_000), width: 100)
+            HeatCell(text: mbits(net), level: heat(net * 8 < 50_000 ? 0 : net / 12_500_000), width: 100)
+        }
+    }
+}

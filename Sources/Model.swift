@@ -1,0 +1,275 @@
+import AppKit
+import SwiftUI
+
+enum Page: String, CaseIterable, Identifiable {
+    case processes, performance, startup, users, details, services, settings
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .processes: return "Procesy"
+        case .performance: return "Výkon"
+        case .startup: return "Aplikácie pri spustení"
+        case .users: return "Používatelia"
+        case .details: return "Podrobnosti"
+        case .services: return "Služby"
+        case .settings: return "Nastavenia"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .processes: return "square.grid.2x2"
+        case .performance: return "waveform.path.ecg.rectangle"
+        case .startup: return "gauge.with.needle"
+        case .users: return "person.2"
+        case .details: return "list.bullet"
+        case .services: return "puzzlepiece.extension"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+struct Notice: Identifiable { let id = UUID(); var title: String; var text: String }
+
+struct PendingKill: Identifiable {
+    let id = UUID()
+    var targets: [Proc]
+    var name: String
+    var force: Bool
+    var system: Bool
+}
+
+final class Model: ObservableObject {
+    static let shared = Model()
+    static let points = 61
+
+    @Published var snap = Snapshot()
+    @Published var history: [String: [Double]] = [:]
+    @Published var page: Page = .processes
+    @Published var search = ""
+    @Published var selected: Set<pid_t> = []      // vybraný proces
+    @Published var selectedGroup: pid_t?           // vybraná celá skupina
+    @Published var notice: Notice?
+    @Published var pendingKill: PendingKill?
+    @Published var showRun = false
+    @Published var admin = false
+    @Published var unlocking = false
+
+    private let sampler = Sampler()
+    private let queue = DispatchQueue(label: "sampler", qos: .userInitiated)
+    private var timer: Timer?
+    private var busy = false
+    private var icons: [String: NSImage] = [:]
+
+    var interval: Double { UserDefaults.standard.object(forKey: "interval") as? Double ?? 1 }
+
+    func start() {
+        sampler.nettop.start()
+        tick()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.tick() }
+        reschedule()
+    }
+
+    func stop() { sampler.nettop.stop(); AdminClient.shared.disconnect() }
+
+    func toggleAdmin() {
+        if admin { AdminClient.shared.disconnect(); admin = false; tick(); return }
+        guard !unlocking else { return }
+        unlocking = true
+        DispatchQueue.global().async {
+            let e = AdminClient.shared.unlock()
+            DispatchQueue.main.async {
+                self.unlocking = false
+                self.admin = e == nil
+                if let e, !e.isEmpty { self.notice = Notice(title: "Režim správcu sa nezapol", text: e) }
+                self.tick()
+            }
+        }
+    }
+
+    /// Pošle signál; na cudzie procesy použije pomocníka, ak beží. Vráti errno.
+    private func send(_ p: Proc, _ sig: Int32) -> Int32 {
+        guard p.pid > 1 else { return EPERM }
+        if kill(p.pid, sig) == 0 { return 0 }
+        let e = errno
+        return e == EPERM ? AdminClient.shared.command("K", p.pid, p.start, sig) ?? e : e
+    }
+
+    private func reason(_ p: Proc, _ e: Int32) -> String {
+        guard e == EPERM else { return String(cString: strerror(e)) }
+        return admin ? "macOS tento proces chráni aj pred správcom" : "proces patrí používateľovi \(p.user), zapni režim správcu"
+    }
+
+    func reschedule() {
+        timer?.invalidate()
+        guard interval > 0 else { return }
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func tick() {
+        guard !busy else { return }
+        busy = true
+        var apps: [pid_t: String] = [:]
+        for a in NSWorkspace.shared.runningApplications where a.activationPolicy == .regular && a.processIdentifier > 0 {
+            apps[a.processIdentifier] = a.localizedName ?? "?"
+        }
+        queue.async {
+            let s = self.sampler.sample(apps: apps)
+            DispatchQueue.main.async { self.publish(s); self.busy = false }
+        }
+    }
+
+    private func publish(_ s: Snapshot) {
+        var h = history
+        func push(_ k: String, _ v: Double) {
+            var a = h[k] ?? []
+            a.append(v)
+            if a.count > Self.points { a.removeFirst(a.count - Self.points) }
+            h[k] = a
+        }
+        push("cpu", s.cpu)
+        for (i, c) in s.cores.enumerated() { push("core\(i)", c) }
+        push("mem", s.mem.percent)
+        for d in s.disks { push("disk.\(d.id)", d.active); push("read.\(d.id)", d.read); push("write.\(d.id)", d.write) }
+        for n in s.nets { push("down.\(n.id)", n.down); push("up.\(n.id)", n.up) }
+        push("gpu", s.gpu.util); push("gpu.r", s.gpu.renderer); push("gpu.t", s.gpu.tiler)
+        history = h
+        let on = AdminClient.shared.connected
+        if admin != on { admin = on }
+        let alive = Set(s.procs.map(\.pid))
+        if !selected.isSubset(of: alive) { selected.formIntersection(alive) }
+        if let g = selectedGroup, !alive.contains(g) { selectedGroup = nil }
+        snap = s
+    }
+
+    func icon(_ path: String) -> NSImage? {
+        guard let b = appBundle(path) else { return nil }
+        if let i = icons[b] { return i }
+        let i = NSWorkspace.shared.icon(forFile: b)
+        i.size = NSSize(width: 16, height: 16)
+        icons[b] = i
+        return i
+    }
+
+    // MARK: Výber a akcie
+
+    var selectionName: String? {
+        if let g = selectedGroup { return snap.groups.first { $0.id == g }?.name }
+        return selected.first.flatMap { s in snap.procs.first { $0.pid == s }?.name }
+    }
+
+    func select(proc: pid_t) { selectedGroup = nil; selected = [proc] }
+    func select(group: pid_t) { selected = []; selectedGroup = group }
+
+    func endSelected(force: Bool = false) {
+        if let g = selectedGroup, let grp = snap.groups.first(where: { $0.id == g }) { end(group: grp, force: force) }
+        else if let s = selected.first, let p = snap.procs.first(where: { $0.pid == s }) { end(proc: p, force: force) }
+    }
+
+    func end(group g: ProcGroup, force: Bool) {
+        // Slušné ukončenie dostane len hlavný proces; pomocné procesy si zatvorí sám.
+        request(PendingKill(targets: force ? g.members : [g.leader], name: g.name, force: force, system: g.category == .system))
+    }
+
+    func end(proc p: Proc, force: Bool) {
+        let sys = p.path.hasPrefix("/System/") || p.path.hasPrefix("/usr/libexec/") || p.path.hasPrefix("/usr/sbin/") || p.path.hasPrefix("/sbin/")
+        request(PendingKill(targets: [p], name: p.name, force: force, system: sys))
+    }
+
+    private func request(_ k: PendingKill) {
+        if k.targets.contains(where: { $0.pid <= 1 }) {
+            notice = Notice(title: "Proces sa nedá ukončiť", text: "\(k.name) je základ systému macOS. Bez neho by sa počítač zastavil.")
+        } else if k.force || k.system { pendingKill = k } else { perform(k) }
+    }
+
+    func perform(_ k: PendingKill) {
+        var failed: [String] = []
+        for p in k.targets {
+            // Za PID sa medzitým mohol skryť iný proces.
+            guard let st = currentStart(p.pid), st == p.start else { continue }
+            if !k.force, let a = NSRunningApplication(processIdentifier: p.pid), a.activationPolicy == .regular {
+                if !a.terminate() { failed.append("\(p.name): aplikácia žiadosť neprijala") }
+            } else {
+                let e = send(p, k.force ? SIGKILL : SIGTERM)
+                if e != 0, e != ESRCH { failed.append("\(p.name) (PID \(p.pid)): " + reason(p, e)) }
+            }
+        }
+        if !failed.isEmpty { notice = Notice(title: "Úlohu sa nepodarilo ukončiť", text: failed.prefix(5).joined(separator: "\n")) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.tick() }
+    }
+
+    func signal(_ p: Proc, _ sig: Int32) {
+        guard currentStart(p.pid) == p.start else { return }
+        let e = send(p, sig)
+        if e != 0 { fail(p, e) }
+        tick()
+    }
+
+    func toggleEfficiency(_ list: [Proc]) {
+        guard let first = list.first else { return }
+        let on = !first.efficiency
+        for p in list where p.pid > 1 && currentStart(p.pid) == p.start {
+            guard setpriority(PRIO_DARWIN_PROCESS, id_t(p.pid), on ? PRIO_DARWIN_BG : 0) != 0 else { continue }
+            var e = errno
+            if e == EPERM || e == EACCES { e = AdminClient.shared.command("E", p.pid, p.start, on ? 1 : 0) ?? EPERM }
+            if e != 0 { fail(p, e); break }
+        }
+        tick()
+    }
+
+    private func fail(_ p: Proc, _ e: Int32) {
+        notice = Notice(title: "Akcia zlyhala", text: "\(p.name): \(reason(p, e)).")
+    }
+
+    func reveal(_ path: String) {
+        guard !path.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: appBundle(path) ?? path)])
+    }
+
+    func searchOnline(_ name: String) {
+        var c = URLComponents(string: "https://www.google.com/search")!
+        c.queryItems = [URLQueryItem(name: "q", value: "macOS proces \(name)")]
+        if let u = c.url { NSWorkspace.shared.open(u) }
+    }
+
+    func runTask(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        DispatchQueue.global().async {
+            let path = (t as NSString).expandingTildeInPath
+            let r: (code: Int32, out: String)
+            if FileManager.default.fileExists(atPath: path) || t.contains("://") { r = runTool("/usr/bin/open", [path]) }
+            else {
+                r = runTool("/usr/bin/open", ["-a", t])
+                if r.code != 0 {
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+                    p.arguments = ["-lc", t]
+                    p.standardOutput = FileHandle.nullDevice
+                    p.standardError = FileHandle.nullDevice
+                    p.terminationHandler = { q in
+                        guard q.terminationStatus == 127 else { return }
+                        DispatchQueue.main.async { self.notice = Notice(title: "Nenašlo sa", text: "Aplikácia ani príkaz „\(t)“ neexistuje. Skontroluj názov.") }
+                    }
+                    try? p.run()
+                    return
+                }
+            }
+            if r.code != 0 { DispatchQueue.main.async { self.notice = Notice(title: "Nepodarilo sa otvoriť", text: r.out) } }
+        }
+    }
+}
+
+// MARK: - Formátovanie
+
+private let sk = Locale(identifier: "sk_SK")
+func fmt(_ v: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", locale: sk, v) }
+func pct(_ v: Double) -> String { (v < 0.05 ? "0" : fmt(v)) + " %" }
+func mb(_ b: UInt64) -> String { fmt(Double(b) / 1_048_576) + " MB" }
+func gb(_ b: UInt64, _ d: Int = 1) -> String { fmt(Double(b) / 1_073_741_824, d) + " GB" }
+func gbDec(_ b: UInt64) -> String { fmt(Double(b) / 1e9, 0) + " GB" }
+func mbs(_ v: Double) -> String { (v < 52_000 ? "0" : fmt(v / 1_048_576)) + " MB/s" }
+func mbits(_ v: Double) -> String { (v * 8 < 50_000 ? "0" : fmt(v * 8 / 1e6)) + " Mb/s" }
+func rate(_ v: Double) -> String { v >= 1_048_576 ? fmt(v / 1_048_576) + " MB/s" : fmt(v / 1024, 0) + " kB/s" }
+func bits(_ v: Double) -> String { v * 8 >= 1e6 ? fmt(v * 8 / 1e6) + " Mb/s" : fmt(v * 8 / 1e3, 0) + " kb/s" }

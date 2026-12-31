@@ -1,0 +1,319 @@
+import AppKit
+import SwiftUI
+
+// MARK: - Farby Windows 11 (Fluent)
+
+func dyn(_ light: UInt32, _ dark: UInt32, _ la: Double = 1, _ da: Double = 1) -> Color {
+    func c(_ h: UInt32, _ a: Double) -> NSColor {
+        NSColor(srgbRed: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255, alpha: a)
+    }
+    return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(dark, da) : c(light, la) })
+}
+
+enum W {
+    static let mica = dyn(0xF3F3F3, 0x202020)
+    static let panel = dyn(0xFBFBFB, 0x272727)
+    static let card = dyn(0xFFFFFF, 0x2D2D2D)
+    static let line = dyn(0x000000, 0xFFFFFF, 0.08, 0.08)
+    static let hover = dyn(0x000000, 0xFFFFFF, 0.04, 0.06)
+    static let press = dyn(0x000000, 0xFFFFFF, 0.065, 0.09)
+    static let text = dyn(0x1A1A1A, 0xFFFFFF)
+    static let dim = dyn(0x5D5D5D, 0xC5C5C5)
+    static let accent = dyn(0x0067C0, 0x4CC2FF)
+    static let onAccent = dyn(0xFFFFFF, 0x000000)
+    static let heat = dyn(0x0078D4, 0x2B88D8)
+    static let cpu = dyn(0x117DBB, 0x4FB3E8)
+    static let mem = dyn(0x8B12AE, 0xC56BE0)
+    static let disk = dyn(0x4DA60C, 0x7BC943)
+    static let net = dyn(0xA74F01, 0xE08B3E)
+    static let gpu = dyn(0x0F7B7B, 0x3FC1C1)
+}
+
+struct FluentButton: ButtonStyle {
+    var primary = false
+    @State private var hover = false
+    @Environment(\.isEnabled) private var on
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label
+            .font(.system(size: 13))
+            .foregroundStyle(primary ? W.onAccent : W.text)
+            .padding(.horizontal, 11).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 4).fill(primary ? W.accent.opacity(c.isPressed ? 0.8 : hover ? 0.9 : 1) : c.isPressed ? W.press : hover ? W.hover : .clear))
+            .opacity(on ? 1 : 0.4)
+            .contentShape(Rectangle())
+            .onHover { hover = $0 && on }
+    }
+}
+
+// MARK: - Kostra okna
+
+struct DragArea: NSViewRepresentable {
+    final class V: NSView {
+        override func mouseDown(with e: NSEvent) {
+            if e.clickCount == 2 { window?.zoom(nil) } else { window?.performDrag(with: e) }
+        }
+    }
+    func makeNSView(context: Context) -> V { V() }
+    func updateNSView(_ v: V, context: Context) {}
+}
+
+struct CaptionButton: View {
+    var icon: String, label: String, close = false, action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 10.5, weight: .regular))
+                .foregroundStyle(hover && close ? .white : W.text)
+                .frame(width: 46, height: 44)
+                .background(hover ? (close ? Color(red: 0.77, green: 0.17, blue: 0.11) : W.press) : .clear)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hover = $0 }.accessibilityLabel(label).help(label)
+    }
+}
+
+struct TitleBar: View {
+    @EnvironmentObject var m: Model
+    @FocusState private var focused: Bool
+    var body: some View {
+        ZStack {
+            DragArea()
+            HStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 20, height: 20)
+                Text("Správca úloh").font(.system(size: 12))
+                Spacer()
+            }.padding(.leading, 15).allowsHitTesting(false)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(W.dim)
+                TextField("Zadajte názov, používateľa alebo PID", text: $m.search)
+                    .textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
+                if !m.search.isEmpty {
+                    Button { m.search = "" } label: { Image(systemName: "xmark").font(.system(size: 10)) }.buttonStyle(.plain).accessibilityLabel("Vymazať hľadanie")
+                }
+            }
+            .padding(.horizontal, 10).frame(width: 360, height: 32)
+            .background(RoundedRectangle(cornerRadius: 4).fill(W.card))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(W.line))
+            .overlay(alignment: .bottom) { Rectangle().fill(focused ? W.accent : W.dim.opacity(0.5)).frame(height: focused ? 2 : 1).padding(.horizontal, 2) }
+            HStack(spacing: 0) {
+                Spacer()
+                CaptionButton(icon: "minus", label: "Minimalizovať") { NSApp.keyWindow?.miniaturize(nil) }
+                CaptionButton(icon: "square", label: "Maximalizovať") { NSApp.keyWindow?.zoom(nil) }
+                CaptionButton(icon: "xmark", label: "Zavrieť", close: true) { NSApp.keyWindow?.close() }
+            }
+        }
+        .frame(height: 48)
+    }
+}
+
+struct NavItem: View {
+    var page: Page, open: Bool
+    @EnvironmentObject var m: Model
+    @State private var hover = false
+    var body: some View {
+        let sel = m.page == page
+        Button { m.page = page } label: {
+            HStack(spacing: 14) {
+                Image(systemName: page.icon).font(.system(size: 15)).frame(width: 20)
+                if open { Text(page.title).font(.system(size: 13)).lineLimit(1); Spacer(minLength: 0) }
+            }
+            .padding(.horizontal, 10).frame(width: open ? 230 : 40, height: 36, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 4).fill(sel ? W.press : hover ? W.hover : .clear))
+            .overlay(alignment: .leading) { if sel { Capsule().fill(W.accent).frame(width: 3, height: 16) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hover = $0 }.help(page.title).accessibilityLabel(page.title)
+        .accessibilityAddTraits(sel ? .isSelected : [])
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject var m: Model
+    @AppStorage("navOpen") private var navOpen = false
+    var body: some View {
+        VStack(spacing: 0) {
+            TitleBar()
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Button { withAnimation(.easeOut(duration: 0.15)) { navOpen.toggle() } } label: {
+                        Image(systemName: "line.3.horizontal").font(.system(size: 15)).frame(width: 40, height: 36).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("Navigácia")
+                    ForEach(Page.allCases.filter { $0 != .settings }) { NavItem(page: $0, open: navOpen) }
+                    Spacer()
+                    NavItem(page: .settings, open: navOpen)
+                }
+                .padding(.horizontal, 5).padding(.bottom, 6)
+                Group {
+                    switch m.page {
+                    case .processes: ProcessesPage()
+                    case .performance: PerformancePage()
+                    case .startup: StartupPage()
+                    case .users: UsersPage()
+                    case .details: DetailsPage()
+                    case .services: ServicesPage()
+                    case .settings: SettingsPage()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(W.panel)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8))
+                .overlay(UnevenRoundedRectangle(topLeadingRadius: 8).stroke(W.line))
+            }
+        }
+        .foregroundStyle(W.text)
+        .background(W.mica)
+        .sheet(isPresented: $m.showRun) { RunSheet() }
+        .alert(m.notice?.title ?? "", isPresented: Binding(get: { m.notice != nil }, set: { if !$0 { m.notice = nil } })) {
+            Button("OK") {}
+        } message: { Text(m.notice?.text ?? "") }
+        .confirmationDialog(killTitle, isPresented: Binding(get: { m.pendingKill != nil }, set: { if !$0 { m.pendingKill = nil } }), presenting: m.pendingKill) { k in
+            Button(k.force ? "Vynútiť ukončenie" : "Ukončiť", role: .destructive) { m.perform(k) }
+            Button("Zrušiť", role: .cancel) {}
+        } message: { k in
+            Text([k.force ? "Neuložené dáta sa stratia." + (k.targets.count > 1 ? " Ukončí sa \(k.targets.count) procesov, ktoré k úlohe patria." : "") : "",
+                  k.system ? "Ide o proces systému macOS. Jeho ukončenie môže spôsobiť nestabilitu alebo odhlásenie." : ""].filter { !$0.isEmpty }.joined(separator: " "))
+        }
+    }
+    private var killTitle: String { m.pendingKill.map { ($0.force ? "Vynútiť ukončenie: " : "Ukončiť úlohu: ") + $0.name + "?" } ?? "" }
+}
+
+struct RunSheet: View {
+    @EnvironmentObject var m: Model
+    @AppStorage("lastRun") private var text = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Vytvoriť novú úlohu").font(.system(size: 18, weight: .semibold))
+            Text("Zadaj názov aplikácie, priečinok, webovú adresu alebo príkaz a macOS ho otvorí.").font(.system(size: 13)).foregroundStyle(W.dim)
+            HStack { Text("Otvoriť:"); TextField("napr. Safari", text: $text).textFieldStyle(.roundedBorder).onSubmit(go) }
+            HStack {
+                Spacer()
+                Button("Prehľadávať…") {
+                    let p = NSOpenPanel()
+                    p.directoryURL = URL(fileURLWithPath: "/Applications")
+                    if p.runModal() == .OK, let u = p.url { text = u.path }
+                }.buttonStyle(FluentButton())
+                Button("Zrušiť") { m.showRun = false }.buttonStyle(FluentButton()).keyboardShortcut(.cancelAction)
+                Button("OK", action: go).buttonStyle(FluentButton(primary: true)).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }.padding(22).frame(width: 470).background(W.panel)
+    }
+    private func go() { m.showRun = false; m.runTask(text) }
+}
+
+struct PageHeader<C: View>: View {
+    var title: String
+    @ViewBuilder var actions: C
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text(title).font(.system(size: 15, weight: .semibold))
+                Spacer()
+                actions
+            }.padding(.leading, 20).padding(.trailing, 12).frame(height: 52)
+            Rectangle().fill(W.line).frame(height: 1)
+        }
+    }
+}
+
+struct RunButton: View {
+    @EnvironmentObject var m: Model
+    var body: some View { Button { m.showRun = true } label: { Label("Spustiť novú úlohu", systemImage: "plus.square.on.square") }.buttonStyle(FluentButton()) }
+}
+
+struct AdminButton: View {
+    @EnvironmentObject var m: Model
+    var body: some View {
+        Button { m.toggleAdmin() } label: {
+            Label(m.admin ? "Správca zapnutý" : "Režim správcu", systemImage: m.admin ? "checkmark.shield.fill" : "shield")
+        }
+        .buttonStyle(FluentButton()).disabled(m.unlocking)
+        .help(m.admin ? "Vypnúť režim správcu" : "Presné údaje a ukončovanie systémových procesov (vyžiada heslo)")
+    }
+}
+
+struct EndButton: View {
+    @EnvironmentObject var m: Model
+    var body: some View {
+        Button { m.endSelected() } label: { Label("Ukončiť úlohu", systemImage: "nosign") }
+            .buttonStyle(FluentButton()).disabled(m.selectionName == nil)
+    }
+}
+
+// MARK: - Spoločné prvky tabuliek
+
+struct ProcIcon: View {
+    var path: String
+    @EnvironmentObject var m: Model
+    var body: some View {
+        if let i = m.icon(path) { Image(nsImage: i).resizable().frame(width: 16, height: 16) }
+        else { Image(systemName: "macwindow").font(.system(size: 11)).foregroundStyle(W.accent).frame(width: 16, height: 16) }
+    }
+}
+
+struct RowBG: ViewModifier {
+    var selected: Bool
+    @State private var hover = false
+    func body(content: Content) -> some View {
+        content.background(selected ? W.accent.opacity(0.18) : hover ? W.hover : .clear)
+            .contentShape(Rectangle()).onHover { hover = $0 }
+    }
+}
+
+struct HeadCell: View {
+    var title: String, width: CGFloat?, active: Bool, asc: Bool
+    var big: String? = nil, heat: Double = 0, right = false
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: right ? .trailing : .leading, spacing: 1) {
+                Image(systemName: asc ? "chevron.up" : "chevron.down").font(.system(size: 7)).opacity(active ? 1 : 0).frame(maxWidth: .infinity)
+                if let big { Text(big).font(.system(size: 16)).monospacedDigit() }
+                Text(title).font(.system(size: 12)).foregroundStyle(W.dim).lineLimit(1)
+            }
+            .padding(.horizontal, 8).padding(.bottom, 6)
+            .frame(width: width, alignment: right ? .trailing : .leading)
+            .frame(maxWidth: width == nil ? .infinity : nil, maxHeight: .infinity, alignment: right ? .bottomTrailing : .bottomLeading)
+            .background(heat > 0 ? W.heat.opacity(heat) : .clear)
+            .overlay(alignment: .trailing) { Rectangle().fill(W.line).frame(width: 1) }
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
+struct HeatCell: View {
+    var text: String, level: Double, width: CGFloat
+    var body: some View {
+        Text(text).font(.system(size: 12)).monospacedDigit().lineLimit(1)
+            .padding(.trailing, 8).frame(width: width, height: 30, alignment: .trailing)
+            .background(W.heat.opacity(level))
+    }
+}
+
+/// Sýtosť podfarbenia bunky podľa zaťaženia (0–1).
+func heat(_ x: Double) -> Double { x <= 0 ? 0.05 : x < 0.02 ? 0.09 : x < 0.1 ? 0.18 : x < 0.3 ? 0.3 : x < 0.6 ? 0.42 : 0.6 }
+
+struct ProcMenu: View {
+    @EnvironmentObject var m: Model
+    var proc: Proc
+    var group: ProcGroup? = nil
+    var body: some View {
+        Button("Ukončiť úlohu") { if let group { m.end(group: group, force: false) } else { m.end(proc: proc, force: false) } }
+        Button("Vynútiť ukončenie") { if let group { m.end(group: group, force: true) } else { m.end(proc: proc, force: true) } }
+        Divider()
+        Button(proc.efficiency ? "Vypnúť režim efektivity" : "Režim efektivity") { m.toggleEfficiency(group?.members ?? [proc]) }
+        if group == nil { Button(proc.suspended ? "Pokračovať v procese" : "Pozastaviť proces") { m.signal(proc, proc.suspended ? SIGCONT : SIGSTOP) } }
+        Divider()
+        Button("Prejsť na podrobnosti") { m.search = ""; m.select(proc: proc.pid); m.page = .details }
+        Button("Otvoriť umiestnenie súboru") { m.reveal(proc.path) }.disabled(proc.path.isEmpty)
+        Button("Vyhľadať online") { m.searchOnline(proc.name) }
+        Button("Kopírovať cestu") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(proc.path, forType: .string) }.disabled(proc.path.isEmpty)
+    }
+}
+
+extension Proc {
+    func matches(_ q: String) -> Bool {
+        q.isEmpty || name.localizedStandardContains(q) || user.localizedStandardContains(q) || String(pid).hasPrefix(q)
+    }
+}
+
+func order<T: Comparable>(_ a: T, _ b: T, _ asc: Bool) -> Bool { asc ? a < b : a > b }

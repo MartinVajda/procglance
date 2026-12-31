@@ -1,0 +1,105 @@
+import AppKit
+import SwiftUI
+
+final class HostView<V: View>: NSHostingView<V> {
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var window: NSWindow!
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        signal(SIGPIPE, SIG_IGN)
+        buildMenu()
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--page"), i + 1 < args.count, let p = Page(rawValue: args[i + 1]) { Model.shared.page = p }
+        else if let s = UserDefaults.standard.string(forKey: "startPage"), let p = Page(rawValue: s) { Model.shared.page = p }
+
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+        window.title = "Správca úloh"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = true }
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 860, height: 480)
+        window.contentView = HostView(rootView: RootView().environmentObject(Model.shared).ignoresSafeArea())
+        window.center()
+        window.setFrameAutosaveName("main")
+        applySettings()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        Model.shared.start()
+    }
+
+    func applySettings() {
+        let d = UserDefaults.standard
+        switch CommandLine.arguments.contains("--dark") ? "dark" : d.string(forKey: "theme") ?? "system" {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+        window.level = d.bool(forKey: "onTop") ? .floating : .normal
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ n: Notification) { Model.shared.stop() }
+
+    private func buildMenu() {
+        let main = NSMenu()
+        func add(_ title: String, _ items: [NSMenuItem]) {
+            let i = NSMenuItem(), m = NSMenu(title: title)
+            items.forEach(m.addItem)
+            i.submenu = m
+            main.addItem(i)
+        }
+        func item(_ t: String, _ a: Selector, _ k: String) -> NSMenuItem { NSMenuItem(title: t, action: a, keyEquivalent: k) }
+        add("Správca úloh", [item("Skryť Správcu úloh", #selector(NSApplication.hide(_:)), "h"),
+                             item("Ukončiť Správcu úloh", #selector(NSApplication.terminate(_:)), "q")])
+        add("Upraviť", [item("Vystrihnúť", #selector(NSText.cut(_:)), "x"), item("Kopírovať", #selector(NSText.copy(_:)), "c"),
+                        item("Prilepiť", #selector(NSText.paste(_:)), "v"), item("Vybrať všetko", #selector(NSText.selectAll(_:)), "a")])
+        add("Okno", [item("Minimalizovať", #selector(NSWindow.performMiniaturize(_:)), "m"),
+                     item("Zavrieť", #selector(NSWindow.performClose(_:)), "w")])
+        NSApp.mainMenu = main
+    }
+}
+
+@main
+struct Main {
+    static func main() {
+        if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "--helper" { AdminHelper.main(Array(CommandLine.arguments.dropFirst(2))) }
+        if CommandLine.arguments.contains("--selftest") { adminSelfTest(); return }
+        if CommandLine.arguments.contains("--dump") { dump(); return }
+        let app = NSApplication.shared
+        let d = AppDelegate()
+        app.delegate = d
+        app.setActivationPolicy(.regular)
+        withExtendedLifetime(d) { app.run() }
+    }
+
+    /// Textový výpis nameraných hodnôt na kontrolu oproti iným nástrojom.
+    static func dump() {
+        let s = Sampler()
+        s.nettop.start()
+        var apps: [pid_t: String] = [:]
+        for a in NSWorkspace.shared.runningApplications where a.activationPolicy == .regular { apps[a.processIdentifier] = a.localizedName }
+        _ = s.sample(apps: apps)
+        Thread.sleep(forTimeInterval: 5)
+        let t0 = Date()
+        let r = s.sample(apps: apps)
+        print("vzorka trvala \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+        s.nettop.stop()
+        print("CPU \(fmt(r.cpu)) % (user \(fmt(r.cpuUser)), sys \(fmt(r.cpuSystem))), súčet procesov \(fmt(r.procs.reduce(0) { $0 + $1.cpu })) %, vlákna \(r.threads)")
+        print("RAM \(gb(r.mem.used)) / \(gb(r.mem.total)), app \(gb(r.mem.app)), wired \(gb(r.mem.wired)), komp. \(gb(r.mem.compressed)), cache \(gb(r.mem.cached)), swap \(gb(r.mem.swapUsed)), tlak \(r.mem.pressure)")
+        for d in r.disks { print("Disk \(d.id) \(d.model) \(gbDec(d.size)) ssd=\(d.ssd) aktívny \(fmt(d.active)) % r \(rate(d.read)) w \(rate(d.write))") }
+        for n in r.nets { print("Sieť \(n.id) \(n.name) \(n.ipv4 == "" ? "bez IP" : "má IP") ↓\(bits(n.down)) ↑\(bits(n.up))") }
+        print("GPU \(r.gpu.util) % jadrá \(r.gpu.cores) pamäť \(gb(r.gpu.mem))")
+        for c in Category.allCases {
+            let g = r.groups.filter { $0.category == c }.sorted { $0.mem > $1.mem }
+            print("== \(c.title) (\(g.count))")
+            for x in g.prefix(6) { print("  \(x.name) [\(x.members.count)] cpu \(fmt(x.cpu)) mem \(mb(x.mem)) disk \(mbs(x.disk)) net \(mbits(x.net)) gpu \(fmt(x.gpu))") }
+        }
+    }
+}
