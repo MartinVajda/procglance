@@ -7,7 +7,7 @@ import LocalAuthentication
 // of itself as root. The copy connects back and exits together with the app. Because root connects to
 // the app and not the other way round, no other program can send commands to the helper.
 
-struct AdminRow { var cpu: Double; var disk: UInt64; var mem: UInt64; var threads: Int; var efficiency: Bool }
+struct AdminRow { var cpu: Double; var disk: UInt64; var mem: UInt64; var threads: Int; var efficiency: Bool; var ports: [UInt16]? }
 
 private func writeAll(_ fd: Int32, _ s: String) -> Bool {
     let b = Array(s.utf8)
@@ -103,7 +103,8 @@ enum AdminHelper {
             let cpu = Double(hasUsage ? ri.ri_user_time + ri.ri_system_time : ti.pti_total_user + ti.pti_total_system) * tick
             let mem = hasUsage && ri.ri_phys_footprint > 0 ? ri.ri_phys_footprint : ti.pti_resident_size
             let eff = pid > 0 && isBackground(pid)
-            out += "\(pid) \(cpu) \(ri.ri_diskio_bytesread + ri.ri_diskio_byteswritten) \(mem) \(ti.pti_threadnum) \(eff ? 1 : 0)\n"
+            let ports = listeningPorts(pid).map { "p" + $0.map(String.init).joined(separator: ",") } ?? "-"
+            out += "\(pid) \(cpu) \(ri.ri_diskio_bytesread + ri.ri_diskio_byteswritten) \(mem) \(ti.pti_threadnum) \(eff ? 1 : 0) \(ports)\n"
         }
         return out + ".\n"
     }
@@ -139,8 +140,9 @@ final class AdminClient {
         while let l = reader.next() {
             if l == "." { return r }
             let f = l.split(separator: " ")
-            guard f.count == 6, let pid = pid_t(f[0]), let c = Double(f[1]), let d = UInt64(f[2]), let m = UInt64(f[3]), let t = Int(f[4]) else { continue }
-            r[pid] = AdminRow(cpu: c, disk: d, mem: m, threads: t, efficiency: f[5] == "1")
+            guard f.count == 7, let pid = pid_t(f[0]), let c = Double(f[1]), let d = UInt64(f[2]), let m = UInt64(f[3]), let t = Int(f[4]) else { continue }
+            r[pid] = AdminRow(cpu: c, disk: d, mem: m, threads: t, efficiency: f[5] == "1",
+                               ports: f[6] == "-" ? nil : f[6].dropFirst().split(separator: ",").compactMap { UInt16($0) })
         }
         drop()
         return nil
@@ -250,6 +252,13 @@ func adminSelfTest() {
     let r = c.sample() ?? [:]
     print("rows \(r.count), \(Int(Date().timeIntervalSince(t) * 1000)) ms")
     check("sample contains this app", (r[getpid()]?.mem ?? 0) > 0)
+    let l = socket(AF_INET, SOCK_STREAM, 0)      // listens on a free port chosen by the system
+    var a = sockaddr_in(), n = socklen_t(MemoryLayout<sockaddr_in>.size)
+    a.sin_family = sa_family_t(AF_INET); a.sin_addr.s_addr = UInt32(INADDR_LOOPBACK).bigEndian
+    withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = bind(l, $0, n); listen(l, 1); getsockname(l, $0, &n) } }
+    check("listening port is found", a.sin_port != 0 && c.sample()?[getpid()]?.ports?.contains(a.sin_port.byteSwapped) == true)
+    close(l)
+    check("closed port is gone", c.sample()?[getpid()]?.ports?.contains(a.sin_port.byteSwapped) == false)
     let (p, pid, st) = spawn()
     check("wrong start time is refused", c.command("K", pid, st + 1, SIGKILL) == ESRCH && p.isRunning)
     check("launchd is refused", c.command("K", 1, currentStart(1) ?? 0, SIGTERM) == EPERM)

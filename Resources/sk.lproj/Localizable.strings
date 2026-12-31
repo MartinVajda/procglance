@@ -97,6 +97,8 @@
 "Page" = "Stránka";
 "Paste" = "Prilepiť";
 "Path" = "Cesta";
+"Ports" = "Porty";
+"Ports of this process are visible only in administrator mode" = "Porty tohto procesu vidno iba v režime správcu";
 "Paused" = "%@ sekúnd";
 "Performance" = "Výkon";
 "ProcGlance wants to read system process details and end system processes." = "ProcGlance chce čítať údaje systémových procesov a ukončovať ich.";
@@ -152,7 +154,7 @@
 "Turn off administrator mode" = "Vypnúť režim správcu";
 "Turn off efficiency mode" = "Vypnúť režim efektivity";
 "Type" = "Typ";
-"Type a name, user or PID to search" = "Zadajte názov, používateľa alebo PID";
+"Type a name, user, PID or :port to search" = "Zadaj názov, používateľa, PID alebo :port";
 "Type the name of an app, folder, web address or command, and macOS will open it." = "Zadaj názov aplikácie, priečinok, webovú adresu alebo príkaz a macOS ho otvorí.";
 "Unified with RAM" = "Zjednotená s RAM";
 "Unknown" = "Neuvedený";

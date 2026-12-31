@@ -22,6 +22,7 @@ struct Proc: Identifiable {
     var net = 0.0            // B/s
     var gpu = 0.0            // %
     var threads: Int? = nil  // unknown until top reports
+    var ports: [UInt16]? = nil  // listening TCP ports; nil when macOS does not let us see them
     var leader: pid_t = 0
     var id: pid_t { pid }
 
@@ -136,6 +137,25 @@ private func startTime(_ k: kinfo_proc) -> Double {
 func currentStart(_ pid: pid_t) -> Double? {
     guard let k = kinfoList([CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]).first(where: { $0.kp_proc.p_pid == pid }) else { return nil }
     return startTime(k)
+}
+
+/// TCP ports the process listens on, sorted. Nil without permission: other users' processes need root.
+func listeningPorts(_ pid: pid_t) -> [UInt16]? {
+    let stride = MemoryLayout<proc_fdinfo>.stride
+    let need = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+    guard need > 0 else { return nil }
+    var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(need) / stride + 16)
+    let got = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * stride))
+    guard got > 0 else { return nil }
+    var r: Set<UInt16> = []
+    let size = Int32(MemoryLayout<socket_fdinfo>.size)
+    for fd in fds.prefix(Int(got) / stride) where fd.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
+        var i = socket_fdinfo()
+        guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &i, size) == size,
+              i.psi.soi_kind == Int32(SOCKINFO_TCP), i.psi.soi_proto.pri_tcp.tcpsi_state == Int32(TSI_S_LISTEN) else { continue }
+        r.insert(UInt16(truncatingIfNeeded: i.psi.soi_proto.pri_tcp.tcpsi_ini.insi_lport).byteSwapped)
+    }
+    return r.sorted()
 }
 
 // MARK: - Continuously running system tools
@@ -357,7 +377,7 @@ final class Sampler {
             } == 0
             if let a = admin?[pid] {
                 cpuTime = a.cpu; disk = a.disk; hasDisk = true
-                p.mem = a.mem; p.threads = a.threads; p.efficiency = a.efficiency
+                p.mem = a.mem; p.threads = a.threads; p.efficiency = a.efficiency; p.ports = a.ports
             } else if ok {
                 hasDisk = true
                 cpuTime = Double(ri.ri_user_time + ri.ri_system_time) * tick
@@ -367,6 +387,7 @@ final class Sampler {
                 let sz = Int32(MemoryLayout<proc_taskinfo>.size)
                 if proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &ti, sz) == sz { p.threads = Int(ti.pti_threadnum) }
                 p.efficiency = isBackground(pid)
+                p.ports = listeningPorts(pid)
             } else if let v = ps[pid] {
                 cpuTime = v.cpu
                 p.mem = v.rss       // approximate, until top reports

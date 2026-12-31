@@ -13,6 +13,7 @@ A fast, native task manager for macOS with a familiar Windows 11-style layout. F
 - **Processes**: CPU, memory, disk, network and GPU for every app, with helper processes grouped under the app they belong to. Sort by any resource to bring the heaviest processes to the top.
 - **Performance**: live graphs for the CPU (overall or per core), memory, disks, network and GPU.
 - **Startup apps, Users, Details and Services** pages, including launchd agents and services.
+- **Ports**: see which process listens on a TCP port. Type `:3000` in the search box to find who holds it, or just `:` to list everything that listens.
 - **Control**: end, force quit, suspend or resume a process, or move it to efficiency mode.
 - **Administrator mode** (optional): disk activity and control of system processes.
 - Light and dark theme. English and Slovak.
@@ -39,6 +40,7 @@ Without administrator rights, macOS does not show the disk activity of processes
 
 - 100% CPU means the whole processor, as in Windows. Activity Monitor counts 100% per core, so its numbers are higher.
 - Without administrator mode, memory and threads of other users' processes and all `kernel_task` values refresh every 5 seconds, and disk activity of other users' processes is not shown.
+- Listening ports of other users' processes are visible only in administrator mode.
 - Search online opens a Google search for the process name, only when you click it.
 
 ## Build from source

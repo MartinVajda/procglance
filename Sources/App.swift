@@ -100,6 +100,7 @@ struct Main {
         for p in r.procs where ["kernel_task", "WindowServer", "launchd"].contains(p.name) {
             print("\(p.name) (\(p.user)) cpu \(fmt(p.cpu)) mem \(mb(p.mem)) threads \(p.threads.map(String.init) ?? "?")")
         }
+        for p in r.procs where p.ports?.isEmpty == false { print("port \(p.pid) \(p.portText)") }
         for c in Category.allCases {
             let g = r.groups.filter { $0.category == c }.sorted { $0.mem > $1.mem }
             print("== \(c.title) (\(g.count))")

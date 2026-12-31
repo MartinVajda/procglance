@@ -85,7 +85,7 @@ struct TitleBar: View {
             }.padding(.leading, 15).allowsHitTesting(false)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(W.dim)
-                TextField(L("Type a name, user or PID to search"), text: $m.search)
+                TextField(L("Type a name, user, PID or :port to search"), text: $m.search)
                     .textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
                 if !m.search.isEmpty {
                     Button { m.search = "" } label: { Image(systemName: "xmark").font(.system(size: 10)) }.buttonStyle(.plain).accessibilityLabel(L("Clear search"))
@@ -311,8 +311,15 @@ struct ProcMenu: View {
 }
 
 extension Proc {
+    var portText: String { ports.map { $0.map(String.init).joined(separator: ", ") } ?? "–" }
+
+    /// ":3000" finds the process listening on that port, ":" alone finds everything that listens.
     func matches(_ q: String) -> Bool {
-        q.isEmpty || name.localizedStandardContains(q) || user.localizedStandardContains(q) || String(pid).hasPrefix(q)
+        if q.hasPrefix(":") {
+            let n = q.dropFirst().trimmingCharacters(in: .whitespaces)
+            return n.isEmpty ? ports?.isEmpty == false : UInt16(n).map { ports?.contains($0) == true } ?? false
+        }
+        return q.isEmpty || name.localizedStandardContains(q) || user.localizedStandardContains(q) || String(pid).hasPrefix(q)
     }
 }
 

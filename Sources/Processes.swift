@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum Col: String { case name, status, cpu, mem, disk, net, gpu, pid, user, threads, path }
+enum Col: String { case name, status, cpu, mem, disk, net, gpu, pid, user, threads, ports, path }
 
 struct ProcessesPage: View {
     @EnvironmentObject var m: Model
@@ -189,6 +189,9 @@ struct DetailsPage: View {
             case .cpu where a.cpu != b.cpu: return order(a.cpu, b.cpu, asc)
             case .mem where a.mem != b.mem: return order(a.mem, b.mem, asc)
             case .threads where a.threads != b.threads: return order(a.threads ?? -1, b.threads ?? -1, asc)
+            case .ports where a.ports?.first != b.ports?.first:     // processes with a port always come first
+                guard let x = a.ports?.first, let y = b.ports?.first else { return a.ports?.first != nil }
+                return order(x, y, asc)
             case .user where a.user != b.user: return order(a.user, b.user, asc)
             case .status where a.status != b.status: return order(a.status, b.status, asc)
             case .path where a.path != b.path: return order(a.path, b.path, asc)
@@ -210,9 +213,9 @@ struct DetailsPage: View {
         VStack(spacing: 0) {
             PageHeader(title: L("Details")) { AdminButton(); RunButton(); EndButton() }
             HStack(spacing: 0) {
-                head(.name, L("Name"), 230); head(.pid, "PID", 68, right: true); head(.status, L("Status"), 112)
-                head(.user, L("User"), 118); head(.cpu, L("CPU"), 70, right: true); head(.mem, L("Memory"), 92, right: true)
-                head(.threads, L("Threads"), 58, right: true); head(.path, L("Path"), nil)
+                head(.name, L("Name"), 180); head(.pid, "PID", 68, right: true); head(.status, L("Status"), 112)
+                head(.user, L("User"), 104); head(.cpu, L("CPU"), 70, right: true); head(.mem, L("Memory"), 92, right: true)
+                head(.threads, L("Threads"), 58, right: true); head(.ports, L("Ports"), 96); head(.path, L("Path"), nil)
             }.frame(height: 34)
             Rectangle().fill(W.line).frame(height: 1)
             ScrollViewReader { sv in
@@ -226,13 +229,15 @@ struct DetailsPage: View {
 
     private func row(_ p: Proc) -> some View {
         HStack(spacing: 0) {
-            HStack(spacing: 8) { ProcIcon(path: p.path); Text(p.name); Spacer(minLength: 0) }.padding(.leading, 8).frame(width: 230)
+            HStack(spacing: 8) { ProcIcon(path: p.path); Text(p.name); Spacer(minLength: 0) }.padding(.leading, 8).frame(width: 180)
             Text(String(p.pid)).padding(.trailing, 8).frame(width: 68, alignment: .trailing)
             Text(p.status.isEmpty ? L("Running") : p.status).foregroundStyle(W.dim).padding(.leading, 8).frame(width: 112, alignment: .leading)
-            Text(p.user).padding(.leading, 8).frame(width: 118, alignment: .leading)
+            Text(p.user).padding(.leading, 8).frame(width: 104, alignment: .leading)
             Text(fmt(p.cpu)).padding(.trailing, 8).frame(width: 70, alignment: .trailing)
             Text(mb(p.mem)).padding(.trailing, 8).frame(width: 92, alignment: .trailing)
             Text(p.threads.map(String.init) ?? "–").padding(.trailing, 8).frame(width: 58, alignment: .trailing)
+            Text(p.portText).padding(.leading, 8).frame(width: 96, alignment: .leading)
+                .help(p.ports == nil ? L("Ports of this process are visible only in administrator mode") : p.portText)
             Text(p.path).foregroundStyle(W.dim).truncationMode(.middle).padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading).help(p.path)
         }
         .font(.system(size: 12)).monospacedDigit().lineLimit(1).frame(height: 26)
