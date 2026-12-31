@@ -9,7 +9,7 @@ enum Col: String {
         case .status: return L("Status")
         case .cpu: return L("CPU")
         case .mem: return L("Memory")
-        case .disk: return "Disk"
+        case .disk: return L("Disk")
         case .net: return L("Network")
         case .gpu: return "GPU"
         case .pid: return "PID"
@@ -44,7 +44,7 @@ final class ColumnLayout: ObservableObject {
         Spec(col: .cpu, width: 82), Spec(col: .mem, width: 98), Spec(col: .disk, width: 92), Spec(col: .net, width: 92), Spec(col: .gpu, width: 78)])
     static let details = ColumnLayout("columns.details", flex: .path, [
         Spec(col: .name, width: 180), Spec(col: .pid, width: 68), Spec(col: .status, width: 112), Spec(col: .user, width: 104),
-        Spec(col: .cpu, width: 70), Spec(col: .mem, width: 92), Spec(col: .threads, width: 58),
+        Spec(col: .cpu, width: 70), Spec(col: .mem, width: 92), Spec(col: .threads, width: 66),
         Spec(col: .disk, width: 92, shown: false), Spec(col: .net, width: 92, shown: false), Spec(col: .gpu, width: 78, shown: false),
         Spec(col: .ports, width: 96), Spec(col: .path, width: 260)])
 
@@ -169,6 +169,9 @@ private struct ColumnHeads: View {
     @State private var dragged: Col?
     @State private var dx: CGFloat = 0
     @State private var startWidth: CGFloat?
+    @Environment(\.layoutDirection) private var direction
+    /// Columns run from the right in Arabic, so a drag to the left moves forward.
+    private var sign: CGFloat { direction == .rightToLeft ? -1 : 1 }
 
     private func left(_ i: Int) -> CGFloat { cols[..<i].reduce(0) { $0 + $1.w } }
 
@@ -203,7 +206,7 @@ private struct ColumnHeads: View {
             .contentShape(Rectangle())
             .onTapGesture { click(c.col) }
             .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
-                .onChanged { if c.col != .name { dragged = c.col; dx = $0.translation.width } }
+                .onChanged { if c.col != .name { dragged = c.col; dx = $0.translation.width * sign } }
                 .onEnded { _ in
                     if let t = target { layout.move(c.col, to: t) }
                     dragged = nil; dx = 0
@@ -214,8 +217,8 @@ private struct ColumnHeads: View {
             .zIndex(dragged == c.col ? 1 : 0)
             .contextMenu {
                 if c.col != .name {
-                    Button(L("Move left")) { layout.shift(c.col, -1) }.disabled(cols.count < 3 || cols[1].col == c.col)
-                    Button(L("Move right")) { layout.shift(c.col, 1) }.disabled(cols.last?.col == c.col)
+                    Button(sign > 0 ? L("Move left") : L("Move right")) { layout.shift(c.col, -1) }.disabled(cols.count < 3 || cols[1].col == c.col)
+                    Button(sign > 0 ? L("Move right") : L("Move left")) { layout.shift(c.col, 1) }.disabled(cols.last?.col == c.col)
                     Button(L("Hide column")) { layout.toggle(c.col) }
                     Divider()
                 }
@@ -233,7 +236,7 @@ private struct ColumnHeads: View {
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged {
                     if startWidth == nil { startWidth = c.w }
-                    layout.setWidth(c.col, startWidth! + $0.translation.width)
+                    layout.setWidth(c.col, startWidth! + $0.translation.width * sign)
                 }
                 .onEnded { _ in startWidth = nil; layout.save() })
             .onTapGesture(count: 2) { layout.resetWidth(c.col) }

@@ -67,8 +67,8 @@ extension Model {
         case 116: move(to: (now ?? 0) - 15, extend: shift)
         case 115: move(to: 0, extend: shift)
         case 119: move(to: visible.count - 1, extend: shift)
-        case 124: expand(true)
-        case 123: expand(false)
+        case 124: expand(!rtl)
+        case 123: expand(rtl)
         case 51, 117: endSelected(force: shift)
         case 53: if selection.isEmpty { search = "" } else { selection = []; cursor = nil; anchor = nil }
         default: return false

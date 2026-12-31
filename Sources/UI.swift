@@ -29,15 +29,19 @@ enum W {
     static let gpu = dyn(0x0F7B7B, 0x3FC1C1)
 }
 
+private struct CompactKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var compact: Bool { get { self[CompactKey.self] } set { self[CompactKey.self] = newValue } } }
+
 struct FluentButton: ButtonStyle {
     var primary = false
     @State private var hover = false
     @Environment(\.isEnabled) private var on
+    @Environment(\.compact) private var compact
     func makeBody(configuration c: Configuration) -> some View {
         c.label
-            .font(.system(size: 13))
+            .font(.system(size: compact ? 12 : 13)).lineLimit(1)
             .foregroundStyle(primary ? W.onAccent : W.text)
-            .padding(.horizontal, 11).frame(height: 32)
+            .padding(.horizontal, compact ? 7 : 11).frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 4).fill(primary ? W.accent.opacity(c.isPressed ? 0.8 : hover ? 0.9 : 1) : c.isPressed ? W.press : hover ? W.hover : .clear))
             .opacity(on ? 1 : 0.4)
             .contentShape(Rectangle())
@@ -169,6 +173,7 @@ struct RootView: View {
         }
         .foregroundStyle(W.text)
         .background(W.mica)
+        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
         .sheet(isPresented: $m.showRun) { RunSheet() }
         .alert(m.notice?.title ?? "", isPresented: Binding(get: { m.notice != nil }, set: { if !$0 { m.notice = nil } })) {
             Button("OK") {}
@@ -210,12 +215,20 @@ struct RunSheet: View {
 struct PageHeader<C: View>: View {
     var title: String
     @ViewBuilder var actions: C
+    private var row: some View {
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            Spacer(minLength: 8)
+            actions
+        }
+    }
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Text(title).font(.system(size: 15, weight: .semibold))
-                Spacer()
-                actions
+            // Long translations get tighter buttons, and only icons when even that is too wide.
+            ViewThatFits(in: .horizontal) {
+                row
+                row.environment(\.compact, true)
+                row.environment(\.compact, true).labelStyle(.iconOnly)
             }.padding(.leading, 20).padding(.trailing, 12).frame(height: 52)
             Rectangle().fill(W.line).frame(height: 1)
         }
@@ -224,7 +237,7 @@ struct PageHeader<C: View>: View {
 
 struct RunButton: View {
     @EnvironmentObject var m: Model
-    var body: some View { Button { m.showRun = true } label: { Label(L("Run new task"), systemImage: "plus.square.on.square") }.buttonStyle(FluentButton()) }
+    var body: some View { Button { m.showRun = true } label: { Label(L("Run new task"), systemImage: "plus.square.on.square") }.buttonStyle(FluentButton()).help(L("Run new task")) }
 }
 
 struct AdminButton: View {
@@ -242,7 +255,7 @@ struct EndButton: View {
     @EnvironmentObject var m: Model
     var body: some View {
         Button { m.endSelected() } label: { Label(L("End task"), systemImage: "nosign") }
-            .buttonStyle(FluentButton()).disabled(m.selection.isEmpty)
+            .buttonStyle(FluentButton()).disabled(m.selection.isEmpty).help(L("End task"))
     }
 }
 

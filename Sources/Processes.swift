@@ -77,7 +77,7 @@ struct ProcessesPage: View {
                 RunButton()
                 EndButton()
                 Button { m.toggleEfficiency(m.allSelectedProcs) } label: { Label(L("Efficiency mode"), systemImage: "leaf") }
-                    .buttonStyle(FluentButton()).disabled(m.selection.isEmpty)
+                    .buttonStyle(FluentButton()).disabled(m.selection.isEmpty).help(L("Efficiency mode"))
                 Menu {
                     Toggle(L("Group by type"), isOn: $grouped)
                     Toggle(L("Memory as percentage"), isOn: $memPercent)
@@ -113,8 +113,8 @@ struct ProcessesPage: View {
     private func header(_ c: Category, _ n: Int) -> some View {
         Button { if closed.remove(c) == nil { closed.insert(c) } } label: {
             HStack(spacing: 8) {
-                Image(systemName: closed.contains(c) ? "chevron.right" : "chevron.down").font(.system(size: 9)).frame(width: 12)
-                Text("\(c.title) (\(n))").font(.system(size: 13, weight: .semibold)).foregroundStyle(W.accent)
+                Image(systemName: closed.contains(c) ? "chevron.forward" : "chevron.down").font(.system(size: 9)).frame(width: 12)
+                Text(verbatim: "\(c.title) (\(n))").font(.system(size: 13, weight: .semibold)).foregroundStyle(W.accent)
                 Spacer()
             }.padding(.leading, 10).frame(height: 38).contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -145,7 +145,7 @@ struct ProcessesPage: View {
             HStack(spacing: 8) {
                 if g.members.count > 1 {
                     Button { if m.openGroups.remove(g.id) == nil { m.openGroups.insert(g.id) } } label: {
-                        Image(systemName: m.openGroups.contains(g.id) ? "chevron.down" : "chevron.right").font(.system(size: 9)).frame(width: 20, height: 30).contentShape(Rectangle())
+                        Image(systemName: m.openGroups.contains(g.id) ? "chevron.down" : "chevron.forward").font(.system(size: 9)).frame(width: 20, height: 30).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel(m.openGroups.contains(g.id) ? L("Collapse") : L("Expand"))
                 } else { Color.clear.frame(width: 20, height: 1) }
                 ProcIcon(path: g.leader.path)
@@ -166,7 +166,7 @@ struct ProcessesPage: View {
             HStack(spacing: 8) {
                 ProcIcon(path: p.path)
                 Text(p.name).font(.system(size: 13)).lineLimit(1)
-                Text("\(String(p.pid))").font(.system(size: 11)).foregroundStyle(W.dim)
+                Text(verbatim: "\(String(p.pid))").font(.system(size: 11)).foregroundStyle(W.dim)
                 Spacer(minLength: 0)
             }.padding(.leading, 64).frame(width: cols[0].w).clipped()
             cells(cols, p, p.cpu, p.mem, p.disk, p.net, p.gpu)
@@ -272,7 +272,7 @@ struct UsersPage: View {
                 HeadCell(title: L("User"), width: nil, active: false, asc: true) {}
                 HeadCell(title: L("CPU"), width: 90, active: false, asc: true, right: true) {}
                 HeadCell(title: L("Memory"), width: 110, active: false, asc: true, right: true) {}
-                HeadCell(title: "Disk", width: 100, active: false, asc: true, right: true) {}
+                HeadCell(title: L("Disk"), width: 100, active: false, asc: true, right: true) {}
                 HeadCell(title: L("Network"), width: 100, active: false, asc: true, right: true) {}
             }.frame(height: 34).allowsHitTesting(false)
             Rectangle().fill(W.line).frame(height: 1)
@@ -308,9 +308,9 @@ struct UsersPage: View {
     private func userRow(_ u: User) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: open.contains(u.name) ? "chevron.down" : "chevron.right").font(.system(size: 9)).frame(width: 12)
+                Image(systemName: open.contains(u.name) ? "chevron.down" : "chevron.forward").font(.system(size: 9)).frame(width: 12)
                 Image(systemName: u.name.hasPrefix("_") || u.name == "root" ? "gearshape" : "person.crop.circle").foregroundStyle(W.accent)
-                Text("\(u.name) (\(u.procs.count))").font(.system(size: 13))
+                Text(verbatim: "\(u.name) (\(u.procs.count))").font(.system(size: 13))
                 Spacer(minLength: 0)
             }.padding(.leading, 12).frame(maxWidth: .infinity)
             cells(u.cpu, u.mem, u.disk, u.net)

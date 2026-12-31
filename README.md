@@ -20,7 +20,8 @@ A fast, native task manager for macOS with a familiar Windows 11-style layout. F
 - **Menu bar** (optional, in Settings): CPU and memory load at a glance, with the heaviest processes one click away. With the window closed the app measures only the total load, and twice a minute the processes for the app history.
 - **Columns**: in Processes and Details, drag a header to move it, drag its right edge to resize it (double-click to restore), right-click to show or hide columns. The layout is remembered.
 - **New versions**: the app tells you when a newer release is out. You can turn this off in Settings.
-- Light and dark theme. English and Slovak.
+- Light and dark theme.
+- **15 languages**: English, Arabic, Bengali, Chinese (Simplified), Czech, French, German, Hindi, Indonesian, Japanese, Polish, Portuguese, Russian, Slovak and Spanish. The app follows the language of your Mac.
 - No account and no tracking.
 
 ## Install
@@ -77,7 +78,29 @@ build/ProcGlance.app/Contents/MacOS/ProcGlance --selftest
 
 ## Translations
 
-English texts are the keys in the source code. To add a language, copy `Resources/sk.lproj` to `Resources/<language>.lproj`, translate the right-hand side and open a pull request.
+Apart from English and Slovak, the translations were drafted with AI and not yet checked by native speakers. Corrections are welcome: edit `Resources/<language>.lproj/Localizable.strings` and open a pull request.
+
+To add a language, use the English file as a template:
+
+1. Copy the folder `Resources/en.lproj` to `Resources/<language code>.lproj`, for example `it.lproj` for Italian.
+2. In `Localizable.strings`, translate only the text to the right of `=`. The left side must stay as it is.
+3. Keep every `%@`, the app puts a name or a number there. If two of them have to swap places, write `%1$@` and `%2$@`.
+4. Build the app and check the file. The test lists texts that are missing or have a wrong `%@`:
+
+   ```bash
+   ./build.sh
+   build/ProcGlance.app/Contents/MacOS/ProcGlance --selftest
+   ```
+
+5. See it in the app without changing the language of your Mac:
+
+   ```bash
+   open -n build/ProcGlance.app --args -AppleLanguages "(it)"
+   ```
+
+6. Open a pull request.
+
+A text that is missing in a translation is shown in English.
 
 ## License
 

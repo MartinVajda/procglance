@@ -1,1 +1,265 @@
-/* English texts are the keys in the source code. */
+/*
+ Template for translations. To add a language:
+ 1. Copy the folder en.lproj to <language code>.lproj, e.g. it.lproj.
+ 2. Translate only the text to the right of "=". Do not change the left side.
+ 3. Keep every %@ : a name or a number is put there. When the order of two has to change, write %1$@ and %2$@.
+ 4. Run ./build.sh and then build/ProcGlance.app/Contents/MacOS/ProcGlance --selftest, which checks the file.
+*/
+"% Utilization" = "% Utilization";
+/* %@ is the kind of cores as macOS names it, e.g. Performance */
+"%@ cores" = "%@ cores";
+"%@ is a core part of macOS. Your Mac would stop without it." = "%@ is a core part of macOS. Your Mac would stop without it.";
+/* Swap: used space of total space */
+"%@ of %@" = "%@ of %@";
+"%@: the app did not accept the request" = "%@: the app did not accept the request";
+"Active time" = "Active time";
+"Administrator mode" = "Administrator mode";
+"Administrator mode was not turned on" = "Administrator mode was not turned on";
+"Administrator on" = "Administrator on";
+/* Type of a startup item */
+"Agent for all users" = "Agent for all users";
+"Always on top" = "Always on top";
+"App theme" = "App theme";
+"Apps" = "Apps";
+/* Memory */
+"Available" = "Available";
+"Background processes" = "Background processes";
+"Browse…" = "Browse…";
+"CPU" = "CPU";
+/* Memory */
+"Cached" = "Cached";
+"Cancel" = "Cancel";
+"Capacity" = "Capacity";
+"Changes take effect the next time you log in. System daemons can't be changed here. Apps added in System Settings are under the Login items button." = "Changes take effect the next time you log in. System daemons can't be changed here. Apps added in System Settings are under the Login items button.";
+"Clear search" = "Clear search";
+"Close" = "Close";
+"Collapse" = "Collapse";
+"Collapse all" = "Collapse all";
+/* Memory */
+"Compressed" = "Compressed";
+"Copy" = "Copy";
+"Copy path" = "Copy path";
+"Core %@" = "Core %@";
+"Cores" = "Cores";
+"Could not open" = "Could not open";
+"Create new task" = "Create new task";
+/* Memory pressure */
+"Critical" = "Critical";
+"Cut" = "Cut";
+/* Theme */
+"Dark" = "Dark";
+"Default start page" = "Default start page";
+"Details" = "Details";
+"Disable" = "Disable";
+"Disabled" = "Disabled";
+"Disk" = "Disk";
+"Disk transfer rate" = "Disk transfer rate";
+"Edit" = "Edit";
+"Efficiency mode" = "Efficiency mode";
+/* Memory pressure */
+"Elevated" = "Elevated";
+"Enable" = "Enable";
+"Enabled" = "Enabled";
+/* Button that ends a task */
+"End" = "End";
+"End %@?" = "End %@?";
+"End task" = "End task";
+"Expand" = "Expand";
+"Expand all" = "Expand all";
+"Force quit" = "Force quit";
+"Force quit %@?" = "Force quit %@?";
+/* Memory */
+"Free" = "Free";
+"Free space" = "Free space";
+"Full details and control of system processes (asks for your password)" = "Full details and control of system processes (asks for your password)";
+"GPU cores" = "GPU cores";
+"Geometry (tiler)" = "Geometry (tiler)";
+"Go to details" = "Go to details";
+"Group by type" = "Group by type";
+"Hide ProcGlance" = "Hide ProcGlance";
+"High (0.5 s)" = "High (0.5 s)";
+"How often values are measured" = "How often values are measured";
+"IPv4 address" = "IPv4 address";
+"IPv6 address" = "IPv6 address";
+"In use" = "In use";
+"Interface" = "Interface";
+"Keeps the window above others" = "Keeps the window above others";
+"L2 cache, %@" = "L2 cache, %@";
+"Last exit code" = "Last exit code";
+/* Theme */
+"Light" = "Light";
+"Light, dark or match the system" = "Light, dark or match the system";
+"Load average" = "Load average";
+"Logical processors" = "Logical processors";
+"Login items" = "Login items";
+"Low (4 s)" = "Low (4 s)";
+"Maximize" = "Maximize";
+"Memory" = "Memory";
+"Memory as percentage" = "Memory as percentage";
+"Memory composition" = "Memory composition";
+"Memory pressure" = "Memory pressure";
+"Memory type" = "Memory type";
+"Memory usage" = "Memory usage";
+"Minimize" = "Minimize";
+"Name" = "Name";
+"Navigation" = "Navigation";
+"Network" = "Network";
+"No" = "No";
+/* Memory pressure */
+"Normal" = "Normal";
+"Normal (1 s)" = "Normal (1 s)";
+"Not found" = "Not found";
+"Not supported" = "Not supported";
+"Open file location" = "Open file location";
+"Open program location" = "Open program location";
+"Open:" = "Open:";
+"Overall utilization" = "Overall utilization";
+"Page" = "Page";
+"Paste" = "Paste";
+"Path" = "Path";
+"Ports" = "Ports";
+"Ports of this process are visible only in administrator mode" = "Ports of this process are visible only in administrator mode";
+"Paused" = "Paused";
+"Performance" = "Performance";
+"ProcGlance wants to read system process details and end system processes." = "ProcGlance wants to read system process details and end system processes.";
+"Processes" = "Processes";
+/* Column with the path to the program */
+"Program" = "Program";
+"Quit ProcGlance" = "Quit ProcGlance";
+"Read speed" = "Read speed";
+"Real-time update speed" = "Real-time update speed";
+"Receive" = "Receive";
+"Refresh" = "Refresh";
+"Renderer" = "Renderer";
+"Restart" = "Restart";
+"Resume process" = "Resume process";
+"Run new task" = "Run new task";
+"Running" = "Running";
+"Search online" = "Search online";
+"Select All" = "Select All";
+"Send" = "Send";
+"Service %@" = "Service %@";
+"Services" = "Services";
+"Settings" = "Settings";
+"Shared GPU memory" = "Shared GPU memory";
+"Show configuration file" = "Show configuration file";
+"Speed" = "Speed";
+"Start" = "Start";
+"Startup apps" = "Startup apps";
+/* Column title */
+"Status" = "Status";
+"Stop" = "Stop";
+"Stopped" = "Stopped";
+"Supported" = "Supported";
+"Suspend process" = "Suspend process";
+"Suspended" = "Suspended";
+"Swap" = "Swap";
+"System" = "System";
+"System daemon" = "System daemon";
+"System disk" = "System disk";
+"The action failed" = "The action failed";
+"The app file was not found." = "The app file was not found.";
+"The change failed" = "The change failed";
+"The helper did not connect." = "The helper did not connect.";
+"The page shown when the app opens" = "The page shown when the app opens";
+"The path to the temporary folder is too long." = "The path to the temporary folder is too long.";
+"The task could not be ended" = "The task could not be ended";
+"Theme" = "Theme";
+"There is no app or command named “%@”. Check the name." = "There is no app or command named “%@”. Check the name.";
+"This ends all %@ processes that belong to the task." = "This ends all %@ processes that belong to the task.";
+"This is a macOS system process. Ending it may cause instability or log you out." = "This is a macOS system process. Ending it may cause instability or log you out.";
+"This process can't be ended" = "This process can't be ended";
+"Threads" = "Threads";
+"Throughput" = "Throughput";
+"Total received" = "Total received";
+"Total sent" = "Total sent";
+"Turn off administrator mode" = "Turn off administrator mode";
+"Turn off efficiency mode" = "Turn off efficiency mode";
+"Type" = "Type";
+"Type a name, user, PID or :port to search" = "Type a name, user, PID or :port to search";
+"Type the name of an app, folder, web address or command, and macOS will open it." = "Type the name of an app, folder, web address or command, and macOS will open it.";
+"Unified with RAM" = "Unified with RAM";
+/* Type of a disk */
+"Unknown" = "Unknown";
+"Unsaved data will be lost." = "Unsaved data will be lost.";
+"Up time" = "Up time";
+"Use system setting" = "Use system setting";
+"User" = "User";
+"User agent" = "User agent";
+"Users" = "Users";
+/* Processor load */
+"Utilization" = "Utilization";
+"Utilization per core (%)" = "Utilization per core (%)";
+/* Menu title */
+"View" = "View";
+"Virtualization" = "Virtualization";
+"Window" = "Window";
+/* Memory that cannot be moved or compressed */
+"Wired" = "Wired";
+"Write speed" = "Write speed";
+"Yes" = "Yes";
+"e.g. Safari" = "e.g. Safari";
+"macOS processes" = "macOS processes";
+/* Follows the name of a process and a colon */
+"macOS protects this process even from administrators" = "macOS protects this process even from administrators";
+/* Follows the name of a process and a colon, %@ is a user name */
+"the process belongs to %@; turn on administrator mode" = "the process belongs to %@; turn on administrator mode";
+"Free and open source (MIT License)" = "Free and open source (MIT License)";
+"Open on GitHub" = "Open on GitHub";
+"%@ seconds" = "%@ seconds";
+/* S = send, keep it as short as possible */
+"S: %@" = "S: %@";
+/* R = receive, keep it as short as possible */
+"R: %@" = "R: %@";
+/* Number of selected tasks, used in "End %@?" */
+"%@ tasks" = "%@ tasks";
+"This process can't be suspended" = "This process can't be suspended";
+"%@ belongs to macOS. Suspending it could freeze your Mac." = "%@ belongs to macOS. Suspending it could freeze your Mac.";
+"CPU per core, as in Activity Monitor" = "CPU per core, as in Activity Monitor";
+"CPU usage of processes" = "CPU usage of processes";
+"What 100% means in the process lists" = "What 100% means in the process lists";
+"Whole processor" = "Whole processor";
+"One core, as in Activity Monitor" = "One core, as in Activity Monitor";
+"Find" = "Find";
+"Process" = "Process";
+"Suspend or resume" = "Suspend or resume";
+"Columns" = "Columns";
+"Reset columns" = "Reset columns";
+"Move left" = "Move left";
+"Move right" = "Move right";
+"Hide column" = "Hide column";
+/* Window button */
+"Restore" = "Restore";
+"Show in menu bar" = "Show in menu bar";
+"CPU and memory at a glance. Closing the window then keeps the app running." = "CPU and memory at a glance. Closing the window then keeps the app running.";
+"Most CPU" = "Most CPU";
+"Most memory" = "Most memory";
+"Open ProcGlance" = "Open ProcGlance";
+"Quit" = "Quit";
+"Disk activity of this process is visible only in administrator mode" = "Disk activity of this process is visible only in administrator mode";
+"App history" = "App history";
+"CPU time" = "CPU time";
+"Clear history" = "Clear history";
+"Period" = "Period";
+"Today" = "Today";
+"7 days" = "7 days";
+"30 days" = "30 days";
+"Clear the app history?" = "Clear the app history?";
+/* Button that deletes the history */
+"Clear" = "Clear";
+"Usage recorded so far will be deleted. This can't be undone." = "Usage recorded so far will be deleted. This can't be undone.";
+"Recorded since %@." = "Recorded since %@.";
+"Recording has just started." = "Recording has just started.";
+"Usage is recorded while ProcGlance runs, also with the window closed." = "Usage is recorded while ProcGlance runs, also with the window closed.";
+"Usage is recorded only while this window is open. To record all the time, turn on Show in menu bar in Settings." = "Usage is recorded only while this window is open. To record all the time, turn on Show in menu bar in Settings.";
+"ProcGlance %@ is available" = "ProcGlance %@ is available";
+"You have version %@" = "You have version %@";
+"Download" = "Download";
+"Hide until the next version" = "Hide until the next version";
+"Notify about new versions" = "Notify about new versions";
+"Asks GitHub for the latest version once a day" = "Asks GitHub for the latest version once a day";
+"Check now" = "Check now";
+"Checking…" = "Checking…";
+"The check failed. Try again later." = "The check failed. Try again later.";
+"You have the latest version" = "You have the latest version";
+"New version %@" = "New version %@";

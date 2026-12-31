@@ -38,7 +38,7 @@ final class Launchd: ObservableObject {
                     let path = dir + "/" + f
                     let d = NSDictionary(contentsOfFile: path)
                     let label = d?["Label"] as? String ?? (f as NSString).deletingPathExtension
-                    let prog = d?[L("Program")] as? String ?? (d?["ProgramArguments"] as? [String])?.first ?? d?["BundleProgram"] as? String ?? ""
+                    let prog = d?["Program"] as? String ?? (d?["ProgramArguments"] as? [String])?.first ?? d?["BundleProgram"] as? String ?? ""
                     let off = (scope ? user : system).contains(label)
                     r.append(LaunchItem(label: label, path: path, kind: kind, program: prog, enabled: !off, userScope: scope))
                 }

@@ -311,15 +311,25 @@ final class Model: ObservableObject {
 /// Localized text. The English text is the key; translations are in Resources/<language>.lproj.
 func L(_ key: String.LocalizationValue) -> String { String(localized: key) }
 /// Percent sign, with a space before it where the language uses one.
-let pc = Bundle.main.preferredLocalizations.first == "en" ? "%" : "\u{a0}%"
-func fmt(_ v: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", locale: .current, v) }
+let pc = ["cs", "de", "es", "fr", "ru", "sk"].contains(language) ? "\u{a0}%" : "%"
+let language = String((Bundle.main.preferredLocalizations.first ?? "en").prefix { $0 != "-" })
+let rtl = Locale.Language(identifier: language).characterDirection == .rightToLeft
+/// Keeps a number in front of its unit inside right-to-left text.
+func ltr(_ s: String) -> String { rtl ? "\u{2066}" + s + "\u{2069}" : s }
+/// Regional number format, always with the digits 0-9, because process IDs and counts use them too.
+private let numbers: Locale = {
+    var c = Locale.Components(locale: .current)
+    c.numberingSystem = .init("latn")
+    return Locale(components: c)
+}()
+func fmt(_ v: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", locale: numbers, v) }
 func pct(_ v: Double) -> String { (v < 0.05 ? "0" : fmt(v)) + pc }
 /// Multiplier for the CPU share of a process: 1 = share of the whole processor, core count = per core.
 var cpuFactor: Double { UserDefaults.standard.bool(forKey: "cpuPerCore") ? Double(ProcessInfo.processInfo.processorCount) : 1 }
-func mb(_ b: UInt64) -> String { fmt(Double(b) / 1_048_576) + " MB" }
-func gb(_ b: UInt64, _ d: Int = 1) -> String { fmt(Double(b) / 1_073_741_824, d) + " GB" }
-func gbDec(_ b: UInt64) -> String { fmt(Double(b) / 1e9, 0) + " GB" }
-func mbs(_ v: Double) -> String { (v < 52_000 ? "0" : fmt(v / 1_048_576)) + " MB/s" }
-func mbits(_ v: Double) -> String { (v * 8 < 50_000 ? "0" : fmt(v * 8 / 1e6)) + " Mb/s" }
-func rate(_ v: Double) -> String { v >= 1_048_576 ? fmt(v / 1_048_576) + " MB/s" : fmt(v / 1024, 0) + " kB/s" }
-func bits(_ v: Double) -> String { v * 8 >= 1e6 ? fmt(v * 8 / 1e6) + " Mb/s" : fmt(v * 8 / 1e3, 0) + " kb/s" }
+func mb(_ b: UInt64) -> String { ltr(fmt(Double(b) / 1_048_576) + " MB") }
+func gb(_ b: UInt64, _ d: Int = 1) -> String { ltr(fmt(Double(b) / 1_073_741_824, d) + " GB") }
+func gbDec(_ b: UInt64) -> String { ltr(fmt(Double(b) / 1e9, 0) + " GB") }
+func mbs(_ v: Double) -> String { ltr((v < 52_000 ? "0" : fmt(v / 1_048_576)) + " MB/s") }
+func mbits(_ v: Double) -> String { ltr((v * 8 < 50_000 ? "0" : fmt(v * 8 / 1e6)) + " Mb/s") }
+func rate(_ v: Double) -> String { ltr(v >= 1_048_576 ? fmt(v / 1_048_576) + " MB/s" : fmt(v / 1024, 0) + " kB/s") }
+func bits(_ v: Double) -> String { ltr(v * 8 >= 1e6 ? fmt(v * 8 / 1e6) + " Mb/s" : fmt(v * 8 / 1e3, 0) + " kb/s") }

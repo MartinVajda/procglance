@@ -38,6 +38,7 @@
 "Details" = "Podrobnosti";
 "Disable" = "Zakázať";
 "Disabled" = "Zakázané";
+"Disk" = "Disk";
 "Disk transfer rate" = "Prenosová rýchlosť disku";
 "Edit" = "Upraviť";
 "Efficiency mode" = "Režim efektivity";
@@ -99,7 +100,7 @@
 "Path" = "Cesta";
 "Ports" = "Porty";
 "Ports of this process are visible only in administrator mode" = "Porty tohto procesu vidno iba v režime správcu";
-"Paused" = "%@ sekúnd";
+"Paused" = "Pozastavené";
 "Performance" = "Výkon";
 "ProcGlance wants to read system process details and end system processes." = "ProcGlance chce čítať údaje systémových procesov a ukončovať ich.";
 "Processes" = "Procesy";

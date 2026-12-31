@@ -237,7 +237,7 @@ func duration(_ s: Double) -> String {
     let t = Int(s)
     return String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
 }
-func size(_ b: Double) -> String { b >= 1_073_741_824 ? fmt(b / 1_073_741_824) + " GB" : b < 52_000 ? "0 MB" : fmt(b / 1_048_576) + " MB" }
+func size(_ b: Double) -> String { ltr(b >= 1_073_741_824 ? fmt(b / 1_073_741_824) + " GB" : b < 52_000 ? "0 MB" : fmt(b / 1_048_576) + " MB") }
 
 // MARK: - Self-test
 

@@ -120,5 +120,6 @@ struct MenuBarPanel: View {
             }.buttonStyle(FluentButton())
         }
         .foregroundStyle(W.text).padding(14).frame(width: 300)
+        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
     }
 }

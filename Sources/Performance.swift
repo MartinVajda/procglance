@@ -96,7 +96,7 @@ struct PerformancePage: View {
                         side("cpu", L("CPU"), "\(fmt(s.cpu, 0))\(pc)", h("cpu"), W.cpu)
                         side("mem", L("Memory"), "\(gb(s.mem.used))/\(gb(s.mem.total, 0)) (\(fmt(s.mem.percent, 0))\(pc))", h("mem"), W.mem)
                         ForEach(Array(s.disks.enumerated()), id: \.element.id) { i, d in
-                            side("disk.\(d.id)", "Disk \(i)", "\(d.ssd ? "SSD" : "Disk")\n\(fmt(d.active, 0))\(pc)", h("disk.\(d.id)"), W.disk)
+                            side("disk.\(d.id)", L("Disk") + " \(i)", "\(d.ssd ? "SSD" : L("Disk"))\n\(fmt(d.active, 0))\(pc)", h("disk.\(d.id)"), W.disk)
                         }
                         ForEach(s.nets) { n in
                             let a = h("down.\(n.id)"), b = h("up.\(n.id)")
@@ -236,7 +236,7 @@ struct PerformancePage: View {
         let root = d.id == s.disks.first?.id
         let vals = root ? try? URL(fileURLWithPath: "/System/Volumes/Data").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]) : nil
         return VStack(alignment: .leading, spacing: 5) {
-            title("Disk (\(d.id))", d.model)
+            title(L("Disk") + " (\(d.id))", d.model)
             caption(L("Active time"), "100\(pc)")
             Graph(values: h("disk.\(d.id)"), color: W.disk).frame(height: 200)
             caption(axis, "0")
