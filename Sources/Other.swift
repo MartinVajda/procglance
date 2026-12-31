@@ -190,6 +190,15 @@ struct SettingsPage: View {
     @AppStorage("onTop") private var onTop = false
     @AppStorage("menuBar") private var menuBar = false
     @AppStorage("cpuPerCore") private var cpuPerCore = false
+    @AppStorage("checkUpdates") private var checkUpdates = true
+    @ObservedObject private var update = UpdateCheck.shared
+
+    private var updateText: String {
+        if update.state == .checking { return L("Checking…") }
+        if update.state == .failed { return L("The check failed. Try again later.") }
+        if let v = update.available { return L("ProcGlance \(v) is available") }
+        return update.state == .upToDate ? L("You have the latest version") : L("Asks GitHub for the latest version once a day")
+    }
 
     private func card<C: View>(_ icon: String, _ t: String, _ sub: String, @ViewBuilder _ c: () -> C) -> some View {
         HStack(spacing: 14) {
@@ -222,12 +231,20 @@ struct SettingsPage: View {
                 card("cpu", L("CPU usage of processes"), L("What 100% means in the process lists")) {
                     Picker(L("CPU usage of processes"), selection: $cpuPerCore) { Text(L("Whole processor")).tag(false); Text(L("One core, as in Activity Monitor")).tag(true) }
                 }
+                card("arrow.down.circle", L("Notify about new versions"), updateText) {
+                    HStack(spacing: 14) {
+                        if update.available != nil { Button(L("Download")) { update.download() } }
+                        else { Button(L("Check now")) { update.check() }.disabled(update.state == .checking) }
+                        Toggle(L("Notify about new versions"), isOn: $checkUpdates).toggleStyle(.switch)
+                    }
+                }
                 card("info.circle", "ProcGlance \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")", L("Free and open source (MIT License)")) {
                     Button(L("Open on GitHub")) { NSWorkspace.shared.open(URL(string: "https://github.com/MartinVajda/procglance")!) }
                 }
             }.padding(20) }
         }
         .onChange(of: menuBar) { apply(); m.reschedule() }
+        .onChange(of: checkUpdates) { update.settingChanged() }
         .onChange(of: theme) { apply() }
         .onChange(of: onTop) { apply() }
         .onChange(of: interval) { m.reschedule() }

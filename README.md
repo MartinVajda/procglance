@@ -19,6 +19,7 @@ A fast, native task manager for macOS with a familiar Windows 11-style layout. F
 - **Administrator mode** (optional): disk activity and control of system processes.
 - **Menu bar** (optional, in Settings): CPU and memory load at a glance, with the heaviest processes one click away. With the window closed the app measures only the total load, and twice a minute the processes for the app history.
 - **Columns**: in Processes and Details, drag a header to move it, drag its right edge to resize it (double-click to restore), right-click to show or hide columns. The layout is remembered.
+- **New versions**: the app tells you when a newer release is out. You can turn this off in Settings.
 - Light and dark theme. English and Slovak.
 - No account and no tracking.
 
@@ -61,6 +62,7 @@ Without administrator rights, macOS does not show the disk activity of processes
 - Processes that belong to macOS cannot be suspended, because that could freeze your Mac.
 - Without administrator mode, memory and threads of other users' processes and all `kernel_task` values refresh every 5 seconds, and disk activity of other users' processes is not shown.
 - Listening ports of other users' processes are visible only in administrator mode.
+- Once a day the app asks GitHub for the number of the latest release. It sends no data about you or your processes, and it never downloads or installs anything by itself. Turn off **Notify about new versions** in Settings to stop it.
 - Search online opens a Google search for the process name, only when you click it.
 
 ## Build from source

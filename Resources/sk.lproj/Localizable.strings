@@ -219,3 +219,14 @@
 "Recording has just started." = "Zaznamenávanie sa práve začalo.";
 "Usage is recorded while ProcGlance runs, also with the window closed." = "Údaje sa zbierajú, kým ProcGlance beží, aj so zavretým oknom.";
 "Usage is recorded only while this window is open. To record all the time, turn on Show in menu bar in Settings." = "Údaje sa zbierajú, len kým je toto okno otvorené. Ak ich chceš zbierať stále, zapni v Nastaveniach Zobraziť v lište.";
+"ProcGlance %@ is available" = "Je dostupný ProcGlance %@";
+"You have version %@" = "Máš verziu %@";
+"Download" = "Stiahnuť";
+"Hide until the next version" = "Skryť do ďalšej verzie";
+"Notify about new versions" = "Upozorniť na novú verziu";
+"Asks GitHub for the latest version once a day" = "Raz denne sa opýta GitHubu na najnovšiu verziu";
+"Check now" = "Skontrolovať";
+"Checking…" = "Kontrolujem…";
+"The check failed. Try again later." = "Kontrola sa nepodarila. Skús to neskôr.";
+"You have the latest version" = "Máš najnovšiu verziu";
+"New version %@" = "Nová verzia %@";

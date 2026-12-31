@@ -106,6 +106,7 @@ struct MenuBarPanel: View {
     var body: some View {
         let s = m.snap
         VStack(alignment: .leading, spacing: 12) {
+            UpdateRow()
             load(L("CPU"), s.cpu, W.cpu, "")
             load(L("Memory"), s.mem.percent, W.mem, "\(gb(s.mem.used)) / \(gb(s.mem.total, 0))")
             Divider()

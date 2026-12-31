@@ -145,17 +145,21 @@ struct RootView: View {
                     NavItem(page: .settings, open: navOpen)
                 }
                 .padding(.horizontal, 5).padding(.bottom, 6)
-                Group {
-                    switch m.page {
-                    case .processes: ProcessesPage()
-                    case .performance: PerformancePage()
-                    case .history: HistoryPage()
-                    case .startup: StartupPage()
-                    case .users: UsersPage()
-                    case .details: DetailsPage()
-                    case .services: ServicesPage()
-                    case .settings: SettingsPage()
+                VStack(spacing: 0) {
+                    UpdateBanner()
+                    Group {
+                        switch m.page {
+                        case .processes: ProcessesPage()
+                        case .performance: PerformancePage()
+                        case .history: HistoryPage()
+                        case .startup: StartupPage()
+                        case .users: UsersPage()
+                        case .details: DetailsPage()
+                        case .services: ServicesPage()
+                        case .settings: SettingsPage()
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(W.panel)
