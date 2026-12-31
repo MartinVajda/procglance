@@ -27,6 +27,7 @@ enum W {
     static let disk = dyn(0x4DA60C, 0x7BC943)
     static let net = dyn(0xA74F01, 0xE08B3E)
     static let gpu = dyn(0x0F7B7B, 0x3FC1C1)
+    static let battery = dyn(0x9A6B00, 0xE3B341)
 }
 
 private struct CompactKey: EnvironmentKey { static let defaultValue = false }

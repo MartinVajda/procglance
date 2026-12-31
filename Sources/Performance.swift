@@ -103,6 +103,10 @@ struct PerformancePage: View {
                             side("net.\(n.id)", n.name, L("S: \(bits(n.up))") + "\n" + L("R: \(bits(n.down))"), a, W.net, second: b, max: niceMax((a + b).max() ?? 0, floor: 12_500))
                         }
                         side("gpu", "GPU 0", "\(Info.chip)\n" + load(s.gpu.util, s.sensors.gpu), h("gpu"), W.gpu)
+                        if let b = s.battery {
+                            side("battery", L("Battery"), fmt(b.percent, 0) + pc + (b.system.map { " (\(watts($0)))" } ?? "") + "\n"
+                                 + (b.minutes.map { b.charging ? L("\(duration($0)) to full") : L("\(duration($0)) left") } ?? b.state), h("bat"), W.battery, max: niceMax(h("bat").max() ?? 0, floor: 10))
+                        }
                     }.padding(8)
                 }.frame(width: 236)
                 ScrollView { detail(s).padding(.horizontal, 22).padding(.vertical, 14) }.frame(maxWidth: .infinity)
@@ -158,6 +162,7 @@ struct PerformancePage: View {
     @ViewBuilder private func detail(_ s: Snapshot) -> some View {
         if item == "mem" { memory(s) }
         else if item == "gpu" { gpu(s) }
+        else if item == "battery", let b = s.battery { battery(b) }
         else if let d = s.disks.first(where: { "disk.\($0.id)" == item }) { disk(d, s) }
         else if let n = s.nets.first(where: { "net.\($0.id)" == item }) { net(n) }
         else { cpu(s) }
@@ -290,6 +295,32 @@ struct PerformancePage: View {
                 }
                 props([(L("Interface"), n.id), (L("IPv4 address"), n.ipv4), (L("IPv6 address"), n.ipv6), (L("Total received"), gb(n.totalIn)), (L("Total sent"), gb(n.totalOut))])
             }.padding(.top, 10)
+        }
+    }
+
+    private func battery(_ b: BatteryInfo) -> some View {
+        let v = h("bat"), top = niceMax(v.max() ?? 0, floor: 10)
+        return VStack(alignment: .leading, spacing: 5) {
+            title(L("Battery"), b.state)
+            if b.system != nil {
+                caption(L("Power use of the whole Mac"), watts(top))
+                Graph(values: v, max: top, color: W.battery).frame(height: 170)
+                footer(v, watts)
+            }
+            HStack(alignment: .top, spacing: 40) {
+                HStack(spacing: 26) {
+                    Stat(label: L("Charge"), value: fmt(b.percent, 0) + pc)
+                    if b.charging { Stat(label: L("Time to full"), value: b.minutes.map(duration) ?? "–") }
+                    else if !b.plugged { Stat(label: L("Time left"), value: b.minutes.map(duration) ?? "–") }
+                    if let w = b.system { Stat(label: L("Power use"), value: watts(w)) }
+                    if b.charging, b.watts > 0 { Stat(label: L("Charging power"), value: watts(b.watts)) }
+                }
+                props((b.health.map { [(L("Maximum capacity"), "\($0)\(pc)")] } ?? [])
+                      + (b.cycles.map { [(L("Charge cycles"), b.designCycles.map { d in L("\(String(b.cycles ?? 0)) of \(String(d))") } ?? "\($0)")] } ?? [])
+                      + (b.service.map { [(L("Condition"), $0 ? L("Service recommended") : L("Normal"))] } ?? []),
+                      help: [L("Maximum capacity"): L("Compared with a new battery"), L("Charge cycles"): L("The second number is what the battery is designed for.")])
+            }.padding(.vertical, 10)
+            EnergyList()
         }
     }
 

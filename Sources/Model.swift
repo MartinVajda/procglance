@@ -170,8 +170,9 @@ final class Model: ObservableObject {
         guard !busy else { return }
         busy = true
         let apps = runningApps
+        let energy = page == .performance && UserDefaults.standard.string(forKey: "perfItem") == "battery"
         queue.async {
-            let s = self.sampler.sample(apps: apps)
+            let s = self.sampler.sample(apps: apps, energy: energy)
             self.record(s, every: 10)
             DispatchQueue.main.async { self.publish(s); self.busy = false }
         }
@@ -193,7 +194,7 @@ final class Model: ObservableObject {
         for d in s.disks { push("disk.\(d.id)", d.active); push("read.\(d.id)", d.read); push("write.\(d.id)", d.write) }
         for n in s.nets { push("down.\(n.id)", n.down); push("up.\(n.id)", n.up) }
         push("gpu", s.gpu.util); push("gpu.r", s.gpu.renderer); push("gpu.t", s.gpu.tiler)
-        for (k, v) in [("temp.cpu", s.sensors.cpu), ("temp.gpu", s.sensors.gpu)] { if let v { push(k, v) } else { h[k] = nil } }
+        for (k, v) in [("temp.cpu", s.sensors.cpu), ("temp.gpu", s.sensors.gpu), ("bat", s.battery?.system)] { if let v { push(k, v) } else { h[k] = nil } }
         history = h
         let on = AdminClient.shared.connected
         if admin != on { admin = on }

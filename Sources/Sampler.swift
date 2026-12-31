@@ -21,6 +21,7 @@ struct Proc: Identifiable {
     var disk: Double? = nil  // B/s; nil when macOS does not let us see it
     var net = 0.0            // B/s
     var gpu = 0.0            // %
+    var energy = 0.0         // relative energy use from top, average of about a minute
     var threads: Int? = nil  // unknown until top reports
     var ports: [UInt16]? = nil  // listening TCP ports; nil when macOS does not let us see them
     var cpuTime: Double? = nil  // seconds since the process started
@@ -47,7 +48,7 @@ struct ProcGroup: Identifiable {
     var name: String
     var category: Category
     var members: [Proc]      // including the leader
-    var cpu = 0.0, net = 0.0, gpu = 0.0
+    var cpu = 0.0, net = 0.0, gpu = 0.0, energy = 0.0
     var disk: Double? = nil  // sum of the members we can see
     var mem: UInt64 = 0
     var id: pid_t { leader.pid }
@@ -87,6 +88,7 @@ struct Snapshot {
     var nets: [NetInfo] = []
     var gpu = GpuInfo()
     var sensors = SensorValues()
+    var battery: BatteryInfo? = nil
 }
 
 // MARK: - Helpers
@@ -271,11 +273,12 @@ final class NetTop: ToolStream {
     }
 }
 
-/// Memory and threads of all processes, and the CPU of kernel_task. Unlike this app, top may read
+/// Memory, threads and energy use of all processes, and the CPU of kernel_task. Unlike this app, top may read
 /// them without root. One pass costs about 0.3 s of CPU time, hence the 5 s period.
 final class Top: ToolStream {
-    struct Row { var mem: UInt64; var threads: Int; var cpu: Double; var time: Double }     // cpu: 100 = one core
+    struct Row { var mem: UInt64; var threads: Int; var cpu: Double; var energy: Double?; var time: Double }     // cpu: 100 = one core
     private var current: [pid_t: Row] = [:]
+    private var passes = 0, lastPass = 0.0
 
     var rows: [pid_t: Row] {
         lock.lock(); defer { lock.unlock() }
@@ -283,16 +286,24 @@ final class Top: ToolStream {
         return current.filter { now - $0.value.time < 15 }
     }
 
-    init() { super.init("/usr/bin/top -l 0 -s 5 -stats pid,th,mem,cpu") }
+    init() { super.init("/usr/bin/top -l 0 -s 5 -stats pid,th,mem,cpu,power") }
 
     fileprivate override func line(_ l: String) {
         let now = Date().timeIntervalSince1970
-        if l.hasPrefix("PID") { current = current.filter { now - $0.value.time < 15 }; return }
-        // For example: 615    28/1   1775M-  39.9
+        if l.hasPrefix("PID") {
+            current = current.filter { now - $0.value.time < 15 }
+            passes = now - lastPass < 15 ? passes + 1 : 1
+            lastPass = now
+            return
+        }
+        // For example: 615    28/1   1775M-  39.9  41.2
         let f = l.split(separator: " ")
-        guard f.count == 4, let pid = pid_t(f[0]), let th = Int(f[1].prefix { $0.isNumber }),
-              let mem = Self.bytes(f[2]), let cpu = Double(f[3]) else { return }
-        current[pid] = Row(mem: mem, threads: th, cpu: cpu, time: now)
+        guard f.count == 5, let pid = pid_t(f[0]), let th = Int(f[1].prefix { $0.isNumber }),
+              let mem = Self.bytes(f[2]), let cpu = Double(f[3]), let power = Double(f[4]) else { return }
+        // The first pass of top has nothing to compare with. Later values are smoothed, because they jump a lot.
+        let old = current[pid]?.energy
+        let energy = passes < 2 ? nil : old.map { $0 + (power - $0) * (1 - exp(-5.0 / 60)) } ?? power
+        current[pid] = Row(mem: mem, threads: th, cpu: cpu, energy: energy, time: now)
     }
 
     private static func bytes(_ t: Substring) -> UInt64? {
@@ -323,6 +334,7 @@ final class Sampler {
     let nettop = NetTop()
     let top = Top()
     private let sensors = Sensors()
+    private let battery = BatteryReader()
     /// For screenshots: shows only processes that ship with macOS.
     let demo = CommandLine.arguments.contains("--demo")
 
@@ -345,7 +357,8 @@ final class Sampler {
         return (s.cpu, s.mem.percent, MenuBar.showsTemperature ? sensors.readCPU() : nil)
     }
 
-    func sample(apps: [pid_t: String], useTop: Bool = true) -> Snapshot {
+    /// energy: measure energy use of processes even in administrator mode, where top is not needed otherwise.
+    func sample(apps: [pid_t: String], useTop: Bool = true, energy: Bool = false) -> Snapshot {
         nettop.start()
         let now = ProcessInfo.processInfo.systemUptime
         let dt = lastTime > 0 ? max(now - lastTime, 0.05) : 0
@@ -358,7 +371,8 @@ final class Sampler {
         let gpuTimes = sampleGPU(&s)
         s.sensors = sensors.read()
         if s.sensors.gpu == nil { s.sensors.gpu = s.gpu.temp }
-        s.procs = sampleProcs(dt, gpuTimes, useTop)
+        s.battery = battery.read(system: s.sensors.power)
+        s.procs = sampleProcs(dt, gpuTimes, useTop, energy)
         s.groups = group(&s.procs, apps)
         return s
     }
@@ -378,12 +392,13 @@ final class Sampler {
         return r
     }
 
-    private func sampleProcs(_ dt: Double, _ gpuTimes: [pid_t: UInt64], _ useTop: Bool) -> [Proc] {
+    private func sampleProcs(_ dt: Double, _ gpuTimes: [pid_t: UInt64], _ useTop: Bool, _ energy: Bool) -> [Proc] {
         let list = kinfoList([CTL_KERN, KERN_PROC, KERN_PROC_ALL])
         let admin = AdminClient.shared.sample()
         let ps = admin == nil ? psTable() : [:]
-        if admin == nil, useTop { top.start() } else { top.stop() }     // the helper measures all of it itself
-        let tops = admin == nil ? top.rows : [:]
+        if admin == nil && useTop || energy { top.start() } else { top.stop() }     // the helper measures all but energy itself
+        let all = top.rows
+        let tops = admin == nil ? all : [:]
         let net = nettop.rates
         var out: [Proc] = []
         out.reserveCapacity(list.count)
@@ -442,6 +457,7 @@ final class Sampler {
             }
             next[pid] = Prev(start: start, cpu: cpuTime, disk: disk, hasDisk: hasDisk)
             p.net = net[pid] ?? 0
+            if let t = all[pid], t.time >= start { p.energy = t.energy ?? 0 }
             if dt > 0, let g = gpuTimes[pid], let old = prevGPU[pid], g > old {
                 p.gpu = min(Double(g - old) / 1e9 / dt * 100, 100)
             }
@@ -450,12 +466,12 @@ final class Sampler {
         // Only root can read the kernel directly.
         if let t = tops[0] {
             var p = Proc(pid: 0, ppid: 0, uid: 0, user: "root", name: "kernel_task", path: "", start: 0)
-            p.mem = t.mem; p.threads = t.threads
+            p.mem = t.mem; p.threads = t.threads; p.energy = t.energy ?? 0
             p.cpu = min(t.cpu / ncpu, 100)
             out.append(p)
         } else if let a = admin?[0] {
             var p = Proc(pid: 0, ppid: 0, uid: 0, user: "root", name: "kernel_task", path: "", start: 0)
-            p.mem = a.mem; p.threads = a.threads; p.disk = 0; p.cpuTime = a.cpu; p.diskTotal = a.disk
+            p.mem = a.mem; p.threads = a.threads; p.disk = 0; p.cpuTime = a.cpu; p.diskTotal = a.disk; p.energy = all[0]?.energy ?? 0
             if dt > 0, let old = prev[0] {
                 p.cpu = min(max(0, (a.cpu - old.cpu) / dt / ncpu * 100), 100)
                 p.disk = a.disk > old.disk ? Double(a.disk - old.disk) / dt : 0
@@ -487,7 +503,7 @@ final class Sampler {
             else if l.pid == 0 || ["/System/", "/usr/libexec/", "/usr/sbin/", "/usr/bin/", "/sbin/", "/Library/Apple/"].contains(where: l.path.hasPrefix) { cat = .system }
             else { cat = .background }
             var g = ProcGroup(leader: l, name: apps[lead] ?? displayName(l), category: cat, members: list)
-            for p in list { g.cpu += p.cpu; g.mem += p.mem; if let d = p.disk { g.disk = (g.disk ?? 0) + d }; g.net += p.net; g.gpu += p.gpu }
+            for p in list { g.cpu += p.cpu; g.mem += p.mem; if let d = p.disk { g.disk = (g.disk ?? 0) + d }; g.net += p.net; g.gpu += p.gpu; g.energy += p.energy }
             g.gpu = min(g.gpu, 100)
             return g
         }

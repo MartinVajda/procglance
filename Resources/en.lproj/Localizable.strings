@@ -275,3 +275,32 @@
 "What's new" = "What's new";
 "The update failed" = "The update failed";
 "Your current version was not changed. Try again later, or download the new version from GitHub." = "Your current version was not changed. Try again later, or download the new version from GitHub.";
+"Battery" = "Battery";
+"Charging" = "Charging";
+"Fully charged" = "Fully charged";
+"Plugged in, not charging" = "Plugged in, not charging";
+"On battery" = "On battery";
+/* Remaining battery time, e.g. 6h 55m left */
+"%@ left" = "%@ left";
+/* Time until the battery is charged, e.g. 1h 10m to full */
+"%@ to full" = "%@ to full";
+"Power use of the whole Mac" = "Power use of the whole Mac";
+"Power use" = "Power use";
+/* How full the battery is, in % */
+"Charge" = "Charge";
+"Time left" = "Time left";
+"Time to full" = "Time to full";
+"Charging power" = "Charging power";
+"Maximum capacity" = "Maximum capacity";
+"Compared with a new battery" = "Compared with a new battery";
+"Charge cycles" = "Charge cycles";
+"The second number is what the battery is designed for." = "The second number is what the battery is designed for.";
+/* Charge cycles used and designed for, e.g. 83 of 1000 */
+"%@ of %@" = "%@ of %@";
+/* Condition of the battery */
+"Condition" = "Condition";
+"Service recommended" = "Service recommended";
+"Energy use by app" = "Energy use by app";
+"Average of the last minute" = "Average of the last minute";
+"Measuring…" = "Measuring…";
+"An estimate by macOS from the activity of processes. The display is not included." = "An estimate by macOS from the activity of processes. The display is not included.";

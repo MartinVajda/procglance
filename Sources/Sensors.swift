@@ -4,6 +4,7 @@ import IOKit
 struct SensorValues {
     var cpu: Double? = nil, gpu: Double? = nil     // °C, the hottest sensor
     var fans: [Double] = []                        // rpm, empty on a Mac without fans
+    var power: Double? = nil                       // W, the whole Mac
 }
 
 /// Reads temperatures and fan speeds from the system management controller.
@@ -14,7 +15,7 @@ final class Sensors {
     enum Kind { case cpu, gpu }
 
     private var port: io_connect_t = 0
-    private var cpu: [[Key]] = [], gpu: [[Key]] = [], fans: [Key] = []
+    private var cpu: [[Key]] = [], gpu: [[Key]] = [], fans: [Key] = [], power: Key?
     private var ready = false
     private var last: [Kind: (value: Double, time: Double)] = [:]
 
@@ -114,6 +115,7 @@ final class Sensors {
                   ["flt ", "ioft", "sp78"].contains(k.type) else { continue }
             if c.kind == .cpu { cpu[c.rank].append(k) } else { gpu[c.rank].append(k) }
         }
+        power = info(Self.code("PSTR"))
         let n = info(Self.code("FNum")).flatMap(value) ?? 0
         fans = (0..<Int(min(n, 10))).compactMap { info(Self.code("F\($0)Ac")) }
     }
@@ -131,7 +133,8 @@ final class Sensors {
 
     func read() -> SensorValues {
         prepare()
-        return SensorValues(cpu: temperature(.cpu), gpu: temperature(.gpu), fans: fans.map { max(value($0) ?? 0, 0) })
+        return SensorValues(cpu: temperature(.cpu), gpu: temperature(.gpu), fans: fans.map { max(value($0) ?? 0, 0) },
+                            power: power.flatMap(value).flatMap { $0 > 0.1 && $0 < 1000 ? $0 : nil })
     }
 
     deinit { if port != 0 { IOServiceClose(port) } }

@@ -125,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 struct Main {
     static func main() {
         if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "--helper" { AdminHelper.main(Array(CommandLine.arguments.dropFirst(2))) }
-        if CommandLine.arguments.contains("--selftest") { adminSelfTest(); historySelfTest(); updateSelfTest(); installerSelfTest(); sensorSelfTest(); translationSelfTest(); return }
+        if CommandLine.arguments.contains("--selftest") { adminSelfTest(); historySelfTest(); updateSelfTest(); installerSelfTest(); sensorSelfTest(); batterySelfTest(); translationSelfTest(); return }
         if CommandLine.arguments.contains("--dump") { dump(); return }
         let app = NSApplication.shared
         let d = AppDelegate()
@@ -153,6 +153,10 @@ struct Main {
         for n in r.nets { print("Network \(n.id) \(n.name) \(n.ipv4 == "" ? "no IP" : "has IP") ↓\(bits(n.down)) ↑\(bits(n.up))") }
         print("GPU \(r.gpu.util) % cores \(r.gpu.cores) memory \(gb(r.gpu.mem))")
         print("Temperature CPU \(r.sensors.cpu.map(degrees) ?? "–") GPU \(r.sensors.gpu.map(degrees) ?? "–"), fans \(r.sensors.fans.map { fmt($0, 0) })")
+        if let b = r.battery {
+            print("Battery \(fmt(b.percent, 0)) % \(b.state), \(b.minutes.map(duration) ?? "–"), Mac \(b.system.map(watts) ?? "–"), battery \(watts(b.watts)), capacity \(b.health ?? -1) %, cycles \(b.cycles ?? -1)/\(b.designCycles ?? -1), service \(b.service.map(String.init) ?? "?")")
+            for g in r.groups.sorted(by: { $0.energy > $1.energy }).prefix(6) { print("  energy \(g.name) \(fmt(g.energy))") }
+        }
         for p in r.procs where ["kernel_task", "WindowServer", "launchd"].contains(p.name) {
             print("\(p.name) (\(p.user)) cpu \(fmt(p.cpu)) mem \(mb(p.mem)) threads \(p.threads.map(String.init) ?? "?")")
         }

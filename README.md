@@ -11,7 +11,7 @@ A fast, native task manager for macOS with a familiar Windows 11-style layout. F
 ## Features
 
 - **Processes**: CPU, memory, disk, network and GPU for every app, with helper processes grouped under the app they belong to. Sort by any resource to bring the heaviest processes to the top.
-- **Performance**: live graphs for the CPU (overall or per core), memory, disks, network and GPU, with CPU and GPU temperature and fan speeds.
+- **Performance**: live graphs for the CPU (overall or per core), memory, disks, network and GPU, with CPU and GPU temperature and fan speeds. On a MacBook also the battery: power use in watts, time left, capacity, charge cycles and the apps that drain it the most.
 - **App history**: processor time, network and disk use of every app for today, 7 or 30 days. It is recorded while ProcGlance runs and stays in a file on your Mac.
 - **Startup apps, Users, Details and Services** pages, including launchd agents and services.
 - **Ports**: see which process listens on a TCP port. Type `:3000` in the search box to find who holds it, or just `:` to list everything that listens.
@@ -66,6 +66,7 @@ Without administrator rights, macOS does not show the disk activity of processes
 - Once a day the app asks GitHub for the number of the latest release. It sends no data about you or your processes, and it never downloads or installs anything by itself. Turn off **Notify about new versions** in Settings to stop it.
 - **Update** downloads the new version from this repository and replaces the app only if the file is signed with the maintainer's key. If anything fails, your current version stays.
 - Temperature is the value of the hottest CPU or GPU sensor. It needs no administrator rights, and ProcGlance only reads the sensors, it never controls the fans. Apple does not document them, so on some Macs a value may be missing. Macs without a fan show no fan speed.
+- The energy use of apps is an estimate by macOS (the tool `top`) from the activity of processes. It shows their shares, not watts, and does not include the display.
 - Search online opens a Google search for the process name, only when you click it.
 
 ## Build from source
