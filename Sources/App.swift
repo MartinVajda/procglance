@@ -86,16 +86,20 @@ struct Main {
         var apps: [pid_t: String] = [:]
         for a in NSWorkspace.shared.runningApplications where a.activationPolicy == .regular { apps[a.processIdentifier] = a.localizedName }
         _ = s.sample(apps: apps)
-        Thread.sleep(forTimeInterval: 5)
+        Thread.sleep(forTimeInterval: 8)      // two passes of top
         let t0 = Date()
         let r = s.sample(apps: apps)
         print("sample took \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         s.nettop.stop()
+        s.top.stop()
         print("CPU \(fmt(r.cpu)) % (user \(fmt(r.cpuUser)), sys \(fmt(r.cpuSystem))), sum of processes \(fmt(r.procs.reduce(0) { $0 + $1.cpu })) %, threads \(r.threads)")
         print("RAM \(gb(r.mem.used)) / \(gb(r.mem.total)), app \(gb(r.mem.app)), wired \(gb(r.mem.wired)), compressed \(gb(r.mem.compressed)), cache \(gb(r.mem.cached)), swap \(gb(r.mem.swapUsed)), pressure \(r.mem.pressure)")
         for d in r.disks { print("Disk \(d.id) \(d.model) \(gbDec(d.size)) ssd=\(d.ssd) active \(fmt(d.active)) % r \(rate(d.read)) w \(rate(d.write))") }
         for n in r.nets { print("Network \(n.id) \(n.name) \(n.ipv4 == "" ? "no IP" : "has IP") ↓\(bits(n.down)) ↑\(bits(n.up))") }
         print("GPU \(r.gpu.util) % cores \(r.gpu.cores) memory \(gb(r.gpu.mem))")
+        for p in r.procs where ["kernel_task", "WindowServer", "launchd"].contains(p.name) {
+            print("\(p.name) (\(p.user)) cpu \(fmt(p.cpu)) mem \(mb(p.mem)) threads \(p.threads.map(String.init) ?? "?")")
+        }
         for c in Category.allCases {
             let g = r.groups.filter { $0.category == c }.sorted { $0.mem > $1.mem }
             print("== \(c.title) (\(g.count))")

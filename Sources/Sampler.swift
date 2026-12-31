@@ -21,7 +21,7 @@ struct Proc: Identifiable {
     var disk = 0.0           // B/s
     var net = 0.0            // B/s
     var gpu = 0.0            // %
-    var threads: Int? = nil  // own processes only, unless in administrator mode
+    var threads: Int? = nil  // unknown until top reports
     var leader: pid_t = 0
     var id: pid_t { pid }
 
@@ -138,15 +138,60 @@ func currentStart(_ pid: pid_t) -> Double? {
     return startTime(k)
 }
 
-// MARK: - Network per process (nettop)
+// MARK: - Continuously running system tools
 
-final class NetTop {
-    private let lock = NSLock()
-    private var process: Process?
-    // nettop reads keys from stdin, and with a closed one (/dev/null) it spins at 130% CPU.
-    // So it gets an open pipe. However the app ends, the pipe closes and the shell kills nettop at once.
-    private let input = Pipe()
+/// Runs a system tool in the background and reads its output line by line.
+class ToolStream {
+    fileprivate let lock = NSLock()
+    private let command: String
+    private var input: Pipe?
     private var pending = Data()
+
+    init(_ command: String) { self.command = command }
+
+    func start() {
+        lock.lock(); defer { lock.unlock() }
+        guard input == nil else { return }
+        // nettop reads keys from stdin, and with a closed one (/dev/null) it spins at 130% CPU.
+        // So the tool gets an open pipe. However the app ends, the pipe closes and the shell kills the tool at once.
+        let p = Process(), pipe = Pipe(), stdin = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "exec 3<&0; LC_ALL=C \(command) <&3 & read x <&3; kill -9 $!"]
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = stdin
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil } else { self?.feed(d, from: stdin) }
+        }
+        pending = Data()
+        input = stdin
+        do { try p.run() } catch { input = nil }
+    }
+
+    func stop() {
+        lock.lock(); defer { lock.unlock() }
+        try? input?.fileHandleForWriting.close()
+        input = nil
+    }
+
+    private func feed(_ d: Data, from source: Pipe) {
+        lock.lock(); defer { lock.unlock() }
+        guard source === input else { return }      // late output of a stopped run
+        pending.append(d)
+        while let nl = pending.firstIndex(of: 10) {
+            let l = String(decoding: pending[pending.startIndex..<nl], as: UTF8.self)
+            pending.removeSubrange(pending.startIndex...nl)
+            line(l)
+        }
+    }
+
+    /// Called with the lock held.
+    fileprivate func line(_ l: String) {}
+}
+
+/// Network per process.
+final class NetTop: ToolStream {
     private var last: [pid_t: UInt64] = [:]
     private var block: [pid_t: UInt64] = [:]
     private var blockTime = 0.0
@@ -155,36 +200,15 @@ final class NetTop {
 
     var rates: [pid_t: Double] { lock.lock(); defer { lock.unlock() }; return current }
 
-    func start() {
-        let p = Process(), pipe = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "exec 3<&0; /usr/bin/nettop -P -x -L 0 -s 2 -J bytes_in,bytes_out <&3 & read x <&3; kill -9 $!"]
-        p.standardOutput = pipe
-        p.standardError = FileHandle.nullDevice
-        p.standardInput = input
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let d = h.availableData
-            if d.isEmpty { h.readabilityHandler = nil } else { self?.feed(d) }
-        }
-        try? p.run()
-        process = p
-    }
+    init() { super.init("/usr/bin/nettop -P -x -L 0 -s 2 -J bytes_in,bytes_out") }
 
-    func stop() { try? input.fileHandleForWriting.close() }
-
-    private func feed(_ d: Data) {
-        lock.lock(); defer { lock.unlock() }
-        pending.append(d)
-        while let nl = pending.firstIndex(of: 10) {
-            let line = String(decoding: pending[pending.startIndex..<nl], as: UTF8.self)
-            pending.removeSubrange(pending.startIndex...nl)
-            if line.hasPrefix(",bytes_in") { finish(); blockTime = ProcessInfo.processInfo.systemUptime; continue }
-            var f = line.split(separator: ",", omittingEmptySubsequences: false)
-            if f.last?.isEmpty == true { f.removeLast() }
-            guard f.count >= 3, let i = UInt64(f[f.count - 2]), let o = UInt64(f[f.count - 1]),
-                  let ps = f[f.count - 3].split(separator: ".").last, let pid = pid_t(ps) else { continue }
-            block[pid, default: 0] += i + o
-        }
+    fileprivate override func line(_ l: String) {
+        if l.hasPrefix(",bytes_in") { finish(); blockTime = ProcessInfo.processInfo.systemUptime; return }
+        var f = l.split(separator: ",", omittingEmptySubsequences: false)
+        if f.last?.isEmpty == true { f.removeLast() }
+        guard f.count >= 3, let i = UInt64(f[f.count - 2]), let o = UInt64(f[f.count - 1]),
+              let ps = f[f.count - 3].split(separator: ".").last, let pid = pid_t(ps) else { return }
+        block[pid, default: 0] += i + o
     }
 
     private func finish() {
@@ -198,6 +222,38 @@ final class NetTop {
         last = block
         lastTime = blockTime
         block = [:]
+    }
+}
+
+/// Memory and threads of all processes, and the CPU of kernel_task. Unlike this app, top may read
+/// them without root. One pass costs about 0.3 s of CPU time, hence the 5 s period.
+final class Top: ToolStream {
+    struct Row { var mem: UInt64; var threads: Int; var cpu: Double; var time: Double }     // cpu: 100 = one core
+    private var current: [pid_t: Row] = [:]
+
+    var rows: [pid_t: Row] {
+        lock.lock(); defer { lock.unlock() }
+        let now = Date().timeIntervalSince1970
+        return current.filter { now - $0.value.time < 15 }
+    }
+
+    init() { super.init("/usr/bin/top -l 0 -s 5 -stats pid,th,mem,cpu") }
+
+    fileprivate override func line(_ l: String) {
+        let now = Date().timeIntervalSince1970
+        if l.hasPrefix("PID") { current = current.filter { now - $0.value.time < 15 }; return }
+        // For example: 615    28/1   1775M-  39.9
+        let f = l.split(separator: " ")
+        guard f.count == 4, let pid = pid_t(f[0]), let th = Int(f[1].prefix { $0.isNumber }),
+              let mem = Self.bytes(f[2]), let cpu = Double(f[3]) else { return }
+        current[pid] = Row(mem: mem, threads: th, cpu: cpu, time: now)
+    }
+
+    private static func bytes(_ t: Substring) -> UInt64? {
+        let digits = t.prefix { $0.isNumber }
+        guard let n = UInt64(digits), let unit = t.dropFirst(digits.count).first,
+              let i = Array("BKMGT").firstIndex(of: unit) else { return nil }
+        return n << (10 * UInt64(i))
     }
 }
 
@@ -218,6 +274,7 @@ final class Sampler {
     private var ifNames: [String: String] = [:]
     private var ifNamesAge = 0
     let nettop = NetTop()
+    let top = Top()
     /// For screenshots: shows only processes that ship with macOS.
     private let demo = CommandLine.arguments.contains("--demo")
 
@@ -246,7 +303,7 @@ final class Sampler {
         return s
     }
 
-    // Without root, processes of other users can only be read through ps.
+    // CPU time of other users' processes, which only ps may read without root.
     private func psTable() -> [pid_t: (rss: UInt64, cpu: Double)] {
         var r: [pid_t: (rss: UInt64, cpu: Double)] = [:]
         for line in runTool("/bin/ps", ["-axo", "pid=,rss=,time="]).out.split(separator: "\n") {
@@ -265,6 +322,8 @@ final class Sampler {
         let list = kinfoList([CTL_KERN, KERN_PROC, KERN_PROC_ALL])
         let admin = AdminClient.shared.sample()
         let ps = admin == nil ? psTable() : [:]
+        if admin == nil { top.start() } else { top.stop() }     // the helper measures all of it itself
+        let tops = admin == nil ? top.rows : [:]
         let net = nettop.rates
         var out: [Proc] = []
         out.reserveCapacity(list.count)
@@ -310,7 +369,8 @@ final class Sampler {
                 p.efficiency = isBackground(pid)
             } else if let v = ps[pid] {
                 cpuTime = v.cpu
-                p.mem = v.rss
+                p.mem = v.rss       // approximate, until top reports
+                if let t = tops[pid], t.time >= start { p.mem = t.mem; p.threads = t.threads }
             }
             if dt > 0, let old = prev[pid], old.start == start {
                 p.cpu = min(max(0, (cpuTime - old.cpu) / dt / ncpu * 100), 100)
@@ -323,7 +383,13 @@ final class Sampler {
             }
             out.append(p)
         }
-        if let a = admin?[0] {      // only root can see the kernel
+        // Only root can read the kernel directly.
+        if let t = tops[0] {
+            var p = Proc(pid: 0, ppid: 0, uid: 0, user: "root", name: "kernel_task", path: "", start: 0)
+            p.mem = t.mem; p.threads = t.threads
+            p.cpu = min(t.cpu / ncpu, 100)
+            out.append(p)
+        } else if let a = admin?[0] {
             var p = Proc(pid: 0, ppid: 0, uid: 0, user: "root", name: "kernel_task", path: "", start: 0)
             p.mem = a.mem; p.threads = a.threads
             if dt > 0, let old = prev[0] {

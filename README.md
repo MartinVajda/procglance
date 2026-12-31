@@ -14,7 +14,7 @@ A fast, native task manager for macOS with a familiar Windows 11-style layout. F
 - **Performance**: live graphs for the CPU (overall or per core), memory, disks, network and GPU.
 - **Startup apps, Users, Details and Services** pages, including launchd agents and services.
 - **Control**: end, force quit, suspend or resume a process, or move it to efficiency mode.
-- **Administrator mode** (optional): full details for system processes, including `kernel_task`.
+- **Administrator mode** (optional): disk activity and control of system processes.
 - Light and dark theme. English and Slovak.
 - No account and no tracking.
 
@@ -28,7 +28,7 @@ Requires macOS 14 or later, on Apple silicon or Intel.
 
 ## Administrator mode
 
-Without administrator rights, macOS does not show `kernel_task`, or the exact memory, disk and thread values of processes owned by other users. **Administrator mode** asks for your password and starts a helper with root rights.
+Without administrator rights, macOS does not show the disk activity of processes owned by other users and does not let you end them. **Administrator mode** asks for your password and starts a helper with root rights.
 
 - You type the password into the macOS dialog. The app never sees it.
 - Nothing is installed permanently. A temporary copy of the helper in `/private/var/root` is deleted when the app quits.
@@ -38,7 +38,7 @@ Without administrator rights, macOS does not show `kernel_task`, or the exact me
 ## Good to know
 
 - 100% CPU means the whole processor, as in Windows. Activity Monitor counts 100% per core, so its numbers are higher.
-- Without administrator mode, memory of other users' processes is approximate and their disk activity is not shown.
+- Without administrator mode, memory and threads of other users' processes and all `kernel_task` values refresh every 5 seconds, and disk activity of other users' processes is not shown.
 - Search online opens a Google search for the process name, only when you click it.
 
 ## Build from source

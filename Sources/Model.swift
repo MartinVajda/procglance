@@ -69,7 +69,7 @@ final class Model: ObservableObject {
         reschedule()
     }
 
-    func stop() { sampler.nettop.stop(); AdminClient.shared.disconnect() }
+    func stop() { sampler.nettop.stop(); sampler.top.stop(); AdminClient.shared.disconnect() }
 
     func toggleAdmin() {
         if admin { AdminClient.shared.disconnect(); admin = false; tick(); return }
