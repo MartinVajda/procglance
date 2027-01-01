@@ -46,8 +46,9 @@ func niceMax(_ v: Double, floor: Double) -> Double {
     return 10 * e
 }
 
+/// A live value. `widest` is the longest text to expect; its width is reserved so that what stands next to the value does not move.
 struct Stat: View {
-    var label: String, value: String, dashed: Bool? = nil, color: Color = .clear
+    var label: String, value: String, widest = "", dashed: Bool? = nil, color: Color = .clear
     var body: some View {
         HStack(spacing: 8) {
             if let dashed {
@@ -56,7 +57,7 @@ struct Stat: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(label).font(.system(size: 12)).foregroundStyle(W.dim)
-                Text(value).font(.system(size: 19)).monospacedDigit()
+                ZStack(alignment: .leading) { Text(widest).hidden(); Text(value) }.font(.system(size: 19)).monospacedDigit()
             }
         }.fixedSize()
     }
@@ -96,7 +97,7 @@ struct PerformancePage: View {
                         side("cpu", L("CPU"), load(s.cpu, s.sensors.cpu), h("cpu"), W.cpu)
                         side("mem", L("Memory"), "\(gb(s.mem.used))/\(gb(s.mem.total, 0)) (\(fmt(s.mem.percent, 0))\(pc))", h("mem"), W.mem)
                         ForEach(Array(s.disks.enumerated()), id: \.element.id) { i, d in
-                            side("disk.\(d.id)", L("Disk") + " \(i)", "\(d.ssd ? "SSD" : L("Disk"))\n\(fmt(d.active, 0))\(pc)", h("disk.\(d.id)"), W.disk)
+                            side("disk.\(d.id)", L("Disk") + " \(i)", "\(d.ssd ? "SSD" : L("Disk"))\n" + load(d.active, d.builtIn ? s.sensors.ssd : nil), h("disk.\(d.id)"), W.disk)
                         }
                         ForEach(s.nets) { n in
                             let a = h("down.\(n.id)"), b = h("up.\(n.id)")
@@ -159,6 +160,19 @@ struct PerformancePage: View {
         }.font(.system(size: 12))
     }
 
+    /// Values with a table next to them. In a narrow window the table goes below the values, and the values wrap.
+    private func values<S: View, T: View>(@ViewBuilder _ stats: () -> S, @ViewBuilder table: () -> T) -> some View {
+        let stats = stats(), table = table()
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 40) { HStack(spacing: 26) { stats }; table.fixedSize() }
+            VStack(alignment: .leading, spacing: 14) { HStack(spacing: 26) { stats }; table }
+            VStack(alignment: .leading, spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)], alignment: .leading, spacing: 10) { stats }
+                table
+            }
+        }
+    }
+
     @ViewBuilder private func detail(_ s: Snapshot) -> some View {
         if item == "mem" { memory(s) }
         else if item == "gpu" { gpu(s) }
@@ -185,14 +199,14 @@ struct PerformancePage: View {
             HStack(alignment: .top, spacing: 40) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 26) {
-                        Stat(label: L("Utilization"), value: "\(fmt(s.cpu.rounded(), 0))\(pc)")
-                        Stat(label: L("User"), value: "\(fmt(s.cpuUser.rounded(), 0))\(pc)")
-                        Stat(label: L("System"), value: "\(fmt(max(s.cpu.rounded() - s.cpuUser.rounded(), 0), 0))\(pc)")     // so that the shown numbers add up
-                        if let t = s.sensors.cpu { Stat(label: L("Temperature"), value: degrees(t)).help(L("The hottest sensor of the processor")) }
+                        Stat(label: L("Utilization"), value: "\(fmt(s.cpu.rounded(), 0))\(pc)", widest: percent(100))
+                        Stat(label: L("User"), value: "\(fmt(s.cpuUser.rounded(), 0))\(pc)", widest: percent(100))
+                        Stat(label: L("System"), value: "\(fmt(max(s.cpu.rounded() - s.cpuUser.rounded(), 0), 0))\(pc)", widest: percent(100))     // so that the shown numbers add up
+                        if let t = s.sensors.cpu { Stat(label: L("Temperature"), value: degrees(t), widest: degrees(100)).help(L("The hottest sensor of the processor")) }
                     }
                     HStack(spacing: 26) {
-                        Stat(label: L("Processes"), value: "\(s.procs.count)")
-                        Stat(label: L("Threads"), value: "\(s.threads)")
+                        Stat(label: L("Processes"), value: "\(s.procs.count)", widest: "8888")
+                        Stat(label: L("Threads"), value: "\(s.threads)", widest: "88888")
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { t in Stat(label: L("Up time"), value: uptime(t.date)) }
                 }
@@ -244,9 +258,9 @@ struct PerformancePage: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(height: 48).background(W.card).clipped().overlay(Rectangle().stroke(W.mem.opacity(0.7)))
             HStack(spacing: 26) {
-                Stat(label: L("In use"), value: gb(x.used))
-                Stat(label: L("Available"), value: gb(x.cached + x.free))
-                Stat(label: L("Cached"), value: gb(x.cached))
+                Stat(label: L("In use"), value: gb(x.used), widest: gb(m.snap.mem.total))
+                Stat(label: L("Available"), value: gb(x.cached + x.free), widest: gb(m.snap.mem.total))
+                Stat(label: L("Cached"), value: gb(x.cached), widest: gb(m.snap.mem.total))
                 Stat(label: L("Memory pressure"), value: x.pressure >= 4 ? L("Critical") : x.pressure == 2 ? L("Elevated") : L("Normal"))
             }.padding(.top, 10)
             props(parts.prefix(3).map { ($0.0, gb($0.1)) } + [(L("Moved to disk"), gb(x.swapUsed))],
@@ -267,12 +281,12 @@ struct PerformancePage: View {
             caption(L("Disk transfer rate"), rate(top)).padding(.top, 6)
             Graph(values: r, second: w, max: top, color: W.disk).frame(height: 100)
             footer(r, plus: w, rate)
-            HStack(alignment: .top, spacing: 40) {
-                HStack(spacing: 26) {
-                    Stat(label: L("Active time"), value: "\(fmt(d.active, 0))\(pc)")
-                    Stat(label: L("Read speed"), value: rate(d.read), dashed: false, color: W.disk)
-                    Stat(label: L("Write speed"), value: rate(d.write), dashed: true, color: W.disk)
-                }
+            values {
+                Stat(label: L("Active time"), value: "\(fmt(d.active, 0))\(pc)", widest: percent(100))
+                Stat(label: L("Read speed"), value: rate(d.read), widest: rate(8888 * 1_048_576), dashed: false, color: W.disk)
+                Stat(label: L("Write speed"), value: rate(d.write), widest: rate(8888 * 1_048_576), dashed: true, color: W.disk)
+                if d.builtIn, let t = s.sensors.ssd { Stat(label: L("Temperature"), value: degrees(t), widest: degrees(100)) }
+            } table: {
                 props([(L("Capacity"), gbDec(d.size))]
                       + (vals?.volumeAvailableCapacityForImportantUsage.map { [(L("Free space"), gbDec(UInt64(max($0, 0))))] } ?? [])
                       + [(L("System disk"), root ? L("Yes") : L("No")), (L("Type"), d.ssd ? "SSD" : L("Unknown"))])
@@ -288,11 +302,11 @@ struct PerformancePage: View {
             caption(L("Throughput"), bits(top))
             Graph(values: a, second: b, max: top, color: W.net).frame(height: 290)
             footer(a, plus: b, bits)
-            HStack(alignment: .top, spacing: 40) {
-                HStack(spacing: 26) {
-                    Stat(label: L("Send"), value: bits(n.up), dashed: true, color: W.net)
-                    Stat(label: L("Receive"), value: bits(n.down), dashed: false, color: W.net)
-                }
+            values {
+                Stat(label: L("Send"), value: bits(n.up), widest: bits(8888e6 / 8), dashed: true, color: W.net)
+                Stat(label: L("Receive"), value: bits(n.down), widest: bits(8888e6 / 8), dashed: false, color: W.net)
+                if n.wifi, let t = m.snap.sensors.wifi { Stat(label: L("Temperature"), value: degrees(t), widest: degrees(100)) }
+            } table: {
                 props([(L("Interface"), n.id), (L("IPv4 address"), n.ipv4), (L("IPv6 address"), n.ipv6), (L("Total received"), gb(n.totalIn)), (L("Total sent"), gb(n.totalOut))])
             }.padding(.top, 10)
         }
@@ -307,21 +321,25 @@ struct PerformancePage: View {
                 Graph(values: v, max: top, color: W.battery).frame(height: 170)
                 footer(v, watts)
             }
-            HStack(alignment: .top, spacing: 40) {
-                HStack(spacing: 26) {
-                    Stat(label: L("Charge"), value: fmt(b.percent, 0) + pc)
-                    if b.charging { Stat(label: L("Time to full"), value: b.minutes.map(duration) ?? "–") }
-                    else if !b.plugged { Stat(label: L("Time left"), value: b.minutes.map(duration) ?? "–") }
-                    if let w = b.system { Stat(label: L("Power use"), value: watts(w)) }
-                    if b.charging, b.watts > 0 { Stat(label: L("Charging power"), value: watts(b.watts)) }
-                }
-                props((b.health.map { [(L("Maximum capacity"), "\($0)\(pc)")] } ?? [])
-                      + (b.cycles.map { [(L("Charge cycles"), b.designCycles.map { d in L("\(String(b.cycles ?? 0)) of \(String(d))") } ?? "\($0)")] } ?? [])
-                      + (b.service.map { [(L("Condition"), $0 ? L("Service recommended") : L("Normal"))] } ?? []),
-                      help: [L("Maximum capacity"): L("Compared with a new battery"), L("Charge cycles"): L("The second number is what the battery is designed for.")])
-            }.padding(.vertical, 10)
+            values { batteryStats(b) } table: { batteryProps(b) }.padding(.vertical, 10)
             EnergyList()
         }
+    }
+
+    @ViewBuilder private func batteryStats(_ b: BatteryInfo) -> some View {
+        Stat(label: L("Charge"), value: fmt(b.percent, 0) + pc, widest: percent(100))
+        if b.charging { Stat(label: L("Time to full"), value: b.minutes.map(duration) ?? "–", widest: duration(20 * 60 + 58)) }
+        else if !b.plugged { Stat(label: L("Time left"), value: b.minutes.map(duration) ?? "–", widest: duration(20 * 60 + 58)) }
+        if let w = b.system { Stat(label: L("Power use"), value: watts(w), widest: watts(100)) }
+        if b.charging, b.watts > 0 { Stat(label: L("Charging power"), value: watts(b.watts), widest: watts(100)) }
+        if let t = m.snap.sensors.battery { Stat(label: L("Temperature"), value: degrees(t), widest: degrees(100)) }
+    }
+
+    private func batteryProps(_ b: BatteryInfo) -> some View {
+        props((b.health.map { [(L("Maximum capacity"), "\($0)\(pc)")] } ?? [])
+              + (b.cycles.map { [(L("Charge cycles"), b.designCycles.map { d in L("\(String(b.cycles ?? 0)) of \(String(d))") } ?? "\($0)")] } ?? [])
+              + (b.service.map { [(L("Condition"), $0 ? L("Service recommended") : L("Normal"))] } ?? []),
+              help: [L("Maximum capacity"): L("Compared with a new battery"), L("Charge cycles"): L("The second number is what the battery is designed for.")])
     }
 
     private func gpu(_ s: Snapshot) -> some View {
@@ -337,9 +355,9 @@ struct PerformancePage: View {
             temperature("temp.gpu", s.sensors.gpu, W.gpu)
             HStack(alignment: .top, spacing: 40) {
                 HStack(spacing: 26) {
-                    Stat(label: L("Utilization"), value: "\(fmt(s.gpu.util, 0))\(pc)")
-                    if let t = s.sensors.gpu { Stat(label: L("Temperature"), value: degrees(t)) }
-                    Stat(label: L("Shared GPU memory"), value: gb(s.gpu.mem))
+                    Stat(label: L("Utilization"), value: "\(fmt(s.gpu.util, 0))\(pc)", widest: percent(100))
+                    if let t = s.sensors.gpu { Stat(label: L("Temperature"), value: degrees(t), widest: degrees(100)) }
+                    Stat(label: L("Shared GPU memory"), value: gb(s.gpu.mem), widest: gb(m.snap.mem.total))
                 }
                 props([(L("GPU cores"), s.gpu.cores > 0 ? "\(s.gpu.cores)" : "–"), (L("Memory type"), L("Unified with RAM"))])
             }.padding(.top, 10)

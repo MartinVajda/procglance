@@ -152,7 +152,7 @@ struct Main {
         for d in r.disks { print("Disk \(d.id) \(d.model) \(gbDec(d.size)) ssd=\(d.ssd) active \(fmt(d.active)) % r \(rate(d.read)) w \(rate(d.write))") }
         for n in r.nets { print("Network \(n.id) \(n.name) \(n.ipv4 == "" ? "no IP" : "has IP") ↓\(bits(n.down)) ↑\(bits(n.up))") }
         print("GPU \(r.gpu.util) % cores \(r.gpu.cores) memory \(gb(r.gpu.mem))")
-        print("Temperature CPU \(r.sensors.cpu.map(degrees) ?? "–") GPU \(r.sensors.gpu.map(degrees) ?? "–"), fans \(r.sensors.fans.map { fmt($0, 0) })")
+        print("Temperature CPU \(r.sensors.cpu.map(degrees) ?? "–") GPU \(r.sensors.gpu.map(degrees) ?? "–") battery \(r.sensors.battery.map(degrees) ?? "–") SSD \(r.sensors.ssd.map(degrees) ?? "–") Wi-Fi \(r.sensors.wifi.map(degrees) ?? "–"), fans \(r.sensors.fans.map { fmt($0, 0) })")
         if let b = r.battery {
             print("Battery \(fmt(b.percent, 0)) % \(b.state), \(b.minutes.map(duration) ?? "–"), Mac \(b.system.map(watts) ?? "–"), battery \(watts(b.watts)), capacity \(b.health ?? -1) %, cycles \(b.cycles ?? -1)/\(b.designCycles ?? -1), service \(b.service.map(String.init) ?? "?")")
             for g in r.groups.sorted(by: { $0.energy > $1.energy }).prefix(6) { print("  energy \(g.name) \(fmt(g.energy))") }

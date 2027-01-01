@@ -65,12 +65,13 @@ struct MemInfo {
 struct DiskInfo: Identifiable {
     var id: String           // BSD name, e.g. disk0
     var model = "", size: UInt64 = 0, ssd = false
+    var builtIn: Bool { model.hasPrefix("APPLE SSD") }     // the one the temperature sensor belongs to
     var active = 0.0, read = 0.0, write = 0.0
 }
 
 struct NetInfo: Identifiable {
     var id: String           // en0
-    var name = "", ipv4 = "", ipv6 = ""
+    var name = "", ipv4 = "", ipv6 = "", wifi = false
     var down = 0.0, up = 0.0
     var totalIn: UInt64 = 0, totalOut: UInt64 = 0
 }
@@ -329,6 +330,7 @@ final class Sampler {
     private let ncpu = Double(ProcessInfo.processInfo.processorCount)
     private let tick: Double
     private var ifNames: [String: String] = [:]
+    private var wifi: Set<String> = []
     private var ifNamesAge = 0
     private var ifConnected: Set<String> = []
     let nettop = NetTop()
@@ -674,7 +676,10 @@ final class Sampler {
         let connected = Set(addr4.keys)
         if ifNamesAge % 30 == 0 || connected != ifConnected {
             for i in (SCNetworkInterfaceCopyAll() as? [SCNetworkInterface]) ?? [] {
-                if let b = SCNetworkInterfaceGetBSDName(i) as String?, let n = SCNetworkInterfaceGetLocalizedDisplayName(i) as String? { ifNames[b] = n }
+                if let b = SCNetworkInterfaceGetBSDName(i) as String?, let n = SCNetworkInterfaceGetLocalizedDisplayName(i) as String? {
+                    ifNames[b] = n
+                    if SCNetworkInterfaceGetInterfaceType(i) == kSCNetworkInterfaceTypeIEEE80211 { wifi.insert(b) }
+                }
             }
         }
         ifConnected = connected
@@ -697,7 +702,7 @@ final class Sampler {
                     if if_indextoname(UInt32(m.ifm_index), &nb) != nil {
                         let n = String(cString: nb)
                         if n.hasPrefix("en"), let ip = addr4[n] {
-                            var i = NetInfo(id: n, name: ifNames[n] ?? n, ipv4: ip, ipv6: addr6[n] ?? "–")
+                            var i = NetInfo(id: n, name: ifNames[n] ?? n, ipv4: ip, ipv6: addr6[n] ?? "–", wifi: wifi.contains(n))
                             i.totalIn = m.ifm_data.ifi_ibytes
                             i.totalOut = m.ifm_data.ifi_obytes
                             if dt > 0, let p = prevNet[n] {

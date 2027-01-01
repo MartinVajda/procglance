@@ -3,6 +3,8 @@ import IOKit
 
 struct SensorValues {
     var cpu: Double? = nil, gpu: Double? = nil     // °C, the hottest sensor
+    var battery: Double? = nil                     // °C, the warmest sensor of the battery
+    var ssd: Double? = nil, wifi: Double? = nil    // °C, the built-in disk and next to the Wi-Fi chip
     var fans: [Double] = []                        // rpm, empty on a Mac without fans
     var power: Double? = nil                       // W, the whole Mac
 }
@@ -12,10 +14,11 @@ struct SensorValues {
 /// differ between chips, so a sensor that is not recognized is left out.
 final class Sensors {
     struct Key { var id: UInt32; var type: String; var size: UInt32 }
-    enum Kind { case cpu, gpu }
+    enum Kind { case cpu, gpu, battery, ssd, wifi }
 
     private var port: io_connect_t = 0
-    private var cpu: [[Key]] = [], gpu: [[Key]] = [], fans: [Key] = [], power: Key?
+    private var found: [Kind: [[Key]]] = [:]      // by rank
+    private var fans: [Key] = [], power: Key?
     private var ready = false
     private var last: [Kind: (value: Double, time: Double)] = [:]
 
@@ -27,6 +30,9 @@ final class Sensors {
     static func classify(_ name: String, appleSilicon: Bool) -> (kind: Kind, rank: Int)? {
         let c = Array(name)
         guard c.count == 4, c[0] == "T" else { return nil }
+        if c[1] == "B", c[3] == "T", "0"..."9" ~= c[2] { return (.battery, 0) }
+        if name == "TH0x" || name == "TH0T" { return (.ssd, 0) }
+        if name == "TW0P" { return (.wifi, 0) }
         if appleSilicon {
             switch c[1] {
             case "p", "e": return (.cpu, 0)
@@ -106,14 +112,13 @@ final class Sensors {
         guard s != 0 else { return }
         defer { IOObjectRelease(s) }
         guard IOServiceOpen(s, mach_task_self_, 0, &port) == KERN_SUCCESS else { port = 0; return }
-        cpu = [[], [], []]; gpu = [[], [], []]
         let count = info(Self.code("#KEY")).flatMap(bytes)?.reduce(UInt32(0)) { $0 << 8 | UInt32($1) } ?? 0
         for i in 0..<min(count, 20_000) {
             guard let o = call(8, index: i) else { continue }
             let id = number(o, 0)
             guard let c = Self.classify(Self.text(id), appleSilicon: Self.appleSilicon), let k = info(id),
                   ["flt ", "ioft", "sp78"].contains(k.type) else { continue }
-            if c.kind == .cpu { cpu[c.rank].append(k) } else { gpu[c.rank].append(k) }
+            found[c.kind, default: [[], [], []]][c.rank].append(k)
         }
         power = info(Self.code("PSTR"))
         let n = info(Self.code("FNum")).flatMap(value) ?? 0
@@ -122,7 +127,7 @@ final class Sensors {
 
     private func temperature(_ kind: Kind) -> Double? {
         let now = ProcessInfo.processInfo.systemUptime
-        for g in kind == .cpu ? cpu : gpu {
+        for g in found[kind] ?? [] {
             if let v = Self.hottest([g.compactMap(value)]) { last[kind] = (v, now); return v }
         }
         // One failed reading should not make the value blink.
@@ -133,7 +138,8 @@ final class Sensors {
 
     func read() -> SensorValues {
         prepare()
-        return SensorValues(cpu: temperature(.cpu), gpu: temperature(.gpu), fans: fans.map { max(value($0) ?? 0, 0) },
+        return SensorValues(cpu: temperature(.cpu), gpu: temperature(.gpu), battery: temperature(.battery), ssd: temperature(.ssd), wifi: temperature(.wifi),
+                            fans: fans.map { max(value($0) ?? 0, 0) },
                             power: power.flatMap(value).flatMap { $0 > 0.1 && $0 < 1000 ? $0 : nil })
     }
 
@@ -164,15 +170,17 @@ func sensorSelfTest() {
     }
     check(kinds("Tp09 Tp0T Te05 Tf04 Tf4E", true).allSatisfy { $0 == "cpu0" }, "sensors: CPU of Apple silicon")
     check(kinds("Tg05 Tg0j Tf14 Tf2A", true).allSatisfy { $0 == "gpu0" }, "sensors: GPU of Apple silicon")
-    check(kinds("TB0T TCHP TPD0 Ts0P TW0P", true).allSatisfy { $0 == "-" }, "sensors: others are left out on Apple silicon")
+    check(kinds("TBXT TCHP TPD0 Ts0P TW1P", true).allSatisfy { $0 == "-" }, "sensors: others are left out on Apple silicon")
     check(kinds("TC0C TC1c TCXC TC0D TCAD TC0P TG0D TGDD TG0P TCGC", false)
           == ["cpu0", "cpu0", "cpu0", "cpu0", "cpu0", "cpu1", "gpu0", "gpu0", "gpu1", "gpu2"], "sensors: Intel")
-    check(kinds("Tp0C TCHP TCSA TB0T Th1H", false).allSatisfy { $0 == "-" }, "sensors: others are left out on Intel")
+    check(kinds("Tp0C TCHP TCSA TBXT Th1H", false).allSatisfy { $0 == "-" }, "sensors: others are left out on Intel")
+    check([true, false].allSatisfy { kinds("TB0T TB1T TB2T", $0).allSatisfy { $0 == "battery0" } }, "sensors: battery")
+    check([true, false].allSatisfy { kinds("TH0x TH0T TW0P", $0) == ["ssd0", "ssd0", "wifi0"] }, "sensors: SSD and Wi-Fi")
     check(Sensors.decode("flt ", [0, 0, 0x2a, 0x42]) == 42.5 && Sensors.decode("sp78", [0x2a, 0x80]) == 42.5
           && Sensors.decode("ioft", [0, 0x80, 0x2a, 0, 0, 0, 0, 0]) == 42.5 && Sensors.decode("fpe2", [0x1c, 0x20]) == 1800
           && Sensors.decode("flt ", [0]) == nil, "sensors: number formats")
     check(Sensors.hottest([[0, -22, 41, 38, 255], [90]]) == 41 && Sensors.hottest([[0], [55]]) == 55 && Sensors.hottest([[], []]) == nil,
           "sensors: hottest plausible value")
     let v = Sensors().read()
-    print("      this Mac: CPU \(v.cpu.map(degrees) ?? "–"), GPU \(v.gpu.map(degrees) ?? "–"), fans \(v.fans.map { fmt($0, 0) })")
+    print("      this Mac: CPU \(v.cpu.map(degrees) ?? "–"), GPU \(v.gpu.map(degrees) ?? "–"), battery \(v.battery.map(degrees) ?? "–"), SSD \(v.ssd.map(degrees) ?? "–"), Wi-Fi \(v.wifi.map(degrees) ?? "–"), fans \(v.fans.map { fmt($0, 0) })")
 }
