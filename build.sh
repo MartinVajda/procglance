@@ -8,7 +8,7 @@
 # and NOTARY_PROFILE (see: xcrun notarytool store-credentials) to notarize the disk image.
 set -e
 cd "${0:a:h}"
-VERSION=1.4.0
+VERSION=1.5.0
 APP=build/ProcGlance.app
 SIGN_ID=${SIGN_ID:--}
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
