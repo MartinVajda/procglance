@@ -21,6 +21,7 @@ A fast, native task manager for macOS with a familiar Windows 11-style layout. F
 - **Administrator mode** (optional): disk activity and control of system processes.
 - **Menu bar** (optional, in Settings): CPU and memory load at a glance, with the heaviest processes one click away, and optionally the CPU temperature. With the window closed the app measures only the total load, and twice a minute the processes for the app history.
 - **Columns**: in Processes and Details, drag a header to move it, drag its right edge to resize it (double-click to restore), right-click to show or hide columns. The layout is remembered.
+- **Window buttons**: the standard ones of macOS, or as in Windows if you choose so in Settings.
 - **New versions**: the app tells you when a newer release is out and installs it with one click. You can turn the notice off in Settings.
 - Light and dark theme.
 - **15 languages**: English, Arabic, Bengali, Chinese (Simplified), Czech, French, German, Hindi, Indonesian, Japanese, Polish, Portuguese, Russian, Slovak and Spanish. The app follows the language of your Mac.

@@ -80,6 +80,7 @@ struct CaptionButton: View {
 struct TitleBar: View {
     @EnvironmentObject var m: Model
     @ObservedObject private var size = WindowSize.shared
+    @AppStorage("windowsButtons") private var windowsButtons = false
     @FocusState private var focused: Bool
     var body: some View {
         ZStack {
@@ -88,7 +89,7 @@ struct TitleBar: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 20, height: 20)
                 Text("ProcGlance").font(.system(size: 12))
                 Spacer()
-            }.padding(.leading, 15).allowsHitTesting(false)
+            }.padding(.leading, size.buttonsFirst ? 88 : 15).allowsHitTesting(false)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(W.dim)
                 TextField(L("Type a name, user, PID or :port to search"), text: $m.search)
@@ -101,14 +102,16 @@ struct TitleBar: View {
             .background(RoundedRectangle(cornerRadius: 4).fill(W.card))
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(W.line))
             .overlay(alignment: .bottom) { Rectangle().fill(focused ? W.accent : W.dim.opacity(0.5)).frame(height: focused ? 2 : 1).padding(.horizontal, 2) }
-            HStack(spacing: 0) {
-                Spacer()
-                CaptionButton(icon: "minus", label: L("Minimize")) { m.window?.miniaturize(nil) }
-                CaptionButton(icon: size.maximized ? "square.on.square" : "square", label: size.maximized ? L("Restore") : L("Maximize")) { size.toggle() }
-                CaptionButton(icon: "xmark", label: L("Close"), close: true) { m.window?.close() }
+            if windowsButtons {
+                HStack(spacing: 0) {
+                    Spacer()
+                    CaptionButton(icon: "minus", label: L("Minimize")) { m.window?.miniaturize(nil) }
+                    CaptionButton(icon: size.maximized ? "square.on.square" : "square", label: size.maximized ? L("Restore") : L("Maximize")) { size.toggle() }
+                    CaptionButton(icon: "xmark", label: L("Close"), close: true) { m.window?.close() }
+                }
             }
         }
-        .frame(height: 48)
+        .frame(height: WindowSize.barHeight)
         .onChange(of: m.focusSearch) { focused = true }
     }
 }

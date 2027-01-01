@@ -10,6 +10,8 @@
 "Agent for all users" = "所有用户的代理";
 "Always on top" = "窗口置顶";
 "App theme" = "App 主题";
+"Window buttons" = "窗口按钮";
+"The look of close, minimize and maximize" = "关闭、最小化和最大化按钮的外观";
 "Apps" = "App";
 "Available" = "可用";
 "Background processes" = "后台进程";

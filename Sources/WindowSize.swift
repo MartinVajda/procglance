@@ -8,13 +8,50 @@ final class WindowSize: ObservableObject {
     private let key = "restoreFrame"
     private weak var window: NSWindow?
     @Published private(set) var maximized = false
+    /// The standard buttons stand where the title bar begins, so the app name has to make room for them.
+    @Published private(set) var buttonsFirst = false
 
     func attach(_ w: NSWindow) {
         window = w
         for n in [NSWindow.didResizeNotification, NSWindow.didMoveNotification, NSWindow.didChangeScreenNotification] {
             NotificationCenter.default.addObserver(forName: n, object: w, queue: .main) { [weak self] _ in self?.update() }
         }
+        for n in [NSWindow.didResizeNotification, NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification,
+                  NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didDeminiaturizeNotification] {
+            NotificationCenter.default.addObserver(forName: n, object: w, queue: .main) { [weak self] _ in self?.layoutButtons() }
+        }
+        // macOS puts the buttons back whenever it lays out its title bar.
+        if let bar = w.standardWindowButton(.closeButton)?.superview {
+            bar.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: bar, queue: .main) { [weak self] _ in self?.layoutButtons() }
+        }
         update()
+        layoutButtons()
+    }
+
+    // MARK: Close, minimize and zoom
+
+    static let barHeight: CGFloat = 48
+    /// Buttons as in Windows instead of the standard ones of macOS.
+    static var windowsButtons: Bool { UserDefaults.standard.bool(forKey: "windowsButtons") }
+
+    /// Shows or hides the standard buttons and centers them in the title bar, which is higher than the one of macOS.
+    func layoutButtons() {
+        guard let w = window else { return }
+        let full = w.styleMask.contains(.fullScreen)
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { w.standardWindowButton($0) }
+        for b in buttons where b.isHidden != Self.windowsButtons { b.isHidden = Self.windowsButtons }
+        // In languages written from the right the title bar begins on the right, but the buttons may stay on the left.
+        let first = !Self.windowsButtons && !full && (buttons.first.map { $0.frame.midX < w.frame.width / 2 } ?? true) != rtl
+        if first != buttonsFirst { buttonsFirst = first }
+        guard !Self.windowsButtons, !full, let bar = buttons.first?.superview, let box = bar.superview, let all = box.superview else { return }
+        let place = NSRect(x: 0, y: all.isFlipped ? 0 : all.bounds.height - Self.barHeight, width: all.bounds.width, height: Self.barHeight)
+        if box.frame != place { box.frame = place }
+        if bar.frame != box.bounds { bar.frame = box.bounds }
+        for b in buttons {
+            let y = ((Self.barHeight - b.frame.height) / 2).rounded()
+            if b.frame.origin.y != y { b.setFrameOrigin(NSPoint(x: b.frame.origin.x, y: y)) }
+        }
     }
 
     private func update() {

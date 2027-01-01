@@ -187,6 +187,7 @@ struct SettingsPage: View {
     @AppStorage("theme") private var theme = "system"
     @AppStorage("interval") private var interval = 1.0
     @AppStorage("startPage") private var startPage = "processes"
+    @AppStorage("windowsButtons") private var windowsButtons = false
     @AppStorage("onTop") private var onTop = false
     @AppStorage("menuBar") private var menuBar = false
     @AppStorage("menuBarTemp") private var menuBarTemp = false
@@ -218,6 +219,9 @@ struct SettingsPage: View {
             ScrollView { VStack(spacing: 5) {
                 card("paintbrush", L("App theme"), L("Light, dark or match the system")) {
                     Picker(L("Theme"), selection: $theme) { Text(L("Use system setting")).tag("system"); Text(L("Light")).tag("light"); Text(L("Dark")).tag("dark") }
+                }
+                card("macwindow", L("Window buttons"), L("The look of close, minimize and maximize")) {
+                    Picker(L("Window buttons"), selection: $windowsButtons) { Text(verbatim: "macOS").tag(false); Text(verbatim: "Windows").tag(true) }
                 }
                 card("house", L("Default start page"), L("The page shown when the app opens")) {
                     Picker(L("Page"), selection: $startPage) { ForEach(Page.allCases.filter { $0 != .settings }) { Text($0.title).tag($0.rawValue) } }
@@ -254,6 +258,7 @@ struct SettingsPage: View {
         .onChange(of: checkUpdates) { update.settingChanged() }
         .onChange(of: theme) { apply() }
         .onChange(of: onTop) { apply() }
+        .onChange(of: windowsButtons) { apply() }
         .onChange(of: interval) { m.reschedule() }
     }
 

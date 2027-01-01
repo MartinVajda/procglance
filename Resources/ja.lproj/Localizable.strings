@@ -10,6 +10,8 @@
 "Agent for all users" = "全ユーザ用エージェント";
 "Always on top" = "常に手前に表示";
 "App theme" = "アプリのテーマ";
+"Window buttons" = "ウインドウのボタン";
+"The look of close, minimize and maximize" = "閉じる、最小化、最大化ボタンの外観";
 "Apps" = "アプリ";
 "Available" = "使用可能";
 "Background processes" = "バックグラウンドプロセス";

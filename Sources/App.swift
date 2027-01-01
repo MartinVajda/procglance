@@ -22,7 +22,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.title = "ProcGlance"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = true }
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 860, height: 480)
         window.contentView = HostView(rootView: RootView().environmentObject(Model.shared).ignoresSafeArea())
@@ -56,8 +55,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool {
-        if !v { showWindow() }
+        // macOS counts a minimized window as visible, so a click on the Dock icon would do nothing.
+        if !v || !window.isVisible || window.isMiniaturized { showWindow() }
         return false
+    }
+
+    /// Switching with Cmd-Tab also brings a minimized window back. Opening the menu bar panel does not.
+    func applicationDidBecomeActive(_ n: Notification) {
+        if window?.isMiniaturized == true, !MenuBar.shared.isOpen { showWindow() }
     }
 
     func applySettings() {
@@ -67,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: NSApp.appearance = nil
         }
+        WindowSize.shared.layoutButtons()
         window.level = d.bool(forKey: "onTop") ? .floating : .normal
         MenuBar.shared.update()
     }
